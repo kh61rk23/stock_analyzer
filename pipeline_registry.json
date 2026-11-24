@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-11-13 23:36:07",
+  "generated_at": "2026-11-24 10:15:32",
   "source": "stock_analyzer_main.run_all_tasks（AST自動生成・手動編集禁止）",
   "stage_count": 112,
   "stages": [
@@ -589,7 +589,7 @@
       ]
     },
     {
-      "order": 3595,
+      "order": 3601,
       "modules": [
         "portfolio_diversity_filter"
       ],
@@ -602,7 +602,7 @@
       ]
     },
     {
-      "order": 3616,
+      "order": 3622,
       "modules": [
         "jp_us_sector_bridge",
         "politician_monitor"
@@ -617,7 +617,7 @@
       ]
     },
     {
-      "order": 3661,
+      "order": 3667,
       "modules": [
         "institutional_13f_monitor",
         "institutional_signal_scorer"
@@ -634,7 +634,7 @@
       ]
     },
     {
-      "order": 3721,
+      "order": 3727,
       "modules": [
         "congress_monitor"
       ],
@@ -649,7 +649,7 @@
       ]
     },
     {
-      "order": 3747,
+      "order": 3753,
       "modules": [
         "policy_signal_applier",
         "politician_signal_scorer"
@@ -664,7 +664,7 @@
       ]
     },
     {
-      "order": 3807,
+      "order": 3813,
       "modules": [
         "deep_dive_trigger"
       ],
@@ -679,7 +679,7 @@
       ]
     },
     {
-      "order": 3834,
+      "order": 3840,
       "modules": [
         "tdnet_monitor"
       ],
@@ -694,7 +694,7 @@
       ]
     },
     {
-      "order": 3896,
+      "order": 3902,
       "modules": [
         "ceo_evaluator",
         "edinet_rotation_manager"
@@ -710,7 +710,7 @@
       ]
     },
     {
-      "order": 3954,
+      "order": 3960,
       "modules": [],
       "enable_flags": [
         "ENABLE_SEISAKUDB"
@@ -723,7 +723,7 @@
       ]
     },
     {
-      "order": 3981,
+      "order": 3987,
       "modules": [],
       "enable_flags": [
         "ENABLE_PUBLIC_FUNDING_FEATURES"
@@ -736,7 +736,7 @@
       ]
     },
     {
-      "order": 4003,
+      "order": 4009,
       "modules": [
         "midterm_plan_tracker"
       ],
@@ -752,7 +752,7 @@
       ]
     },
     {
-      "order": 4032,
+      "order": 4038,
       "modules": [
         "thematic_etf_tracker"
       ],
@@ -767,7 +767,7 @@
       ]
     },
     {
-      "order": 4059,
+      "order": 4065,
       "modules": [
         "idea_generator"
       ],
@@ -782,7 +782,7 @@
       ]
     },
     {
-      "order": 4092,
+      "order": 4098,
       "modules": [
         "idea_evaluator"
       ],
@@ -797,7 +797,7 @@
       ]
     },
     {
-      "order": 4117,
+      "order": 4123,
       "modules": [
         "anomaly_detector"
       ],
@@ -812,7 +812,7 @@
       ]
     },
     {
-      "order": 4147,
+      "order": 4153,
       "modules": [
         "exit_rule_engine"
       ],
@@ -825,7 +825,7 @@
       ]
     },
     {
-      "order": 4173,
+      "order": 4179,
       "modules": [
         "data_reliability"
       ],
@@ -838,7 +838,7 @@
       ]
     },
     {
-      "order": 4199,
+      "order": 4205,
       "modules": [
         "dd_controller"
       ],
@@ -851,7 +851,7 @@
       ]
     },
     {
-      "order": 4227,
+      "order": 4233,
       "modules": [
         "paper_broker"
       ],
@@ -864,7 +864,7 @@
       ]
     },
     {
-      "order": 4265,
+      "order": 4271,
       "modules": [],
       "enable_flags": [
         "ENABLE_QUANT_LAB"
@@ -877,7 +877,7 @@
       ]
     },
     {
-      "order": 4281,
+      "order": 4287,
       "modules": [
         "imf_pipeline"
       ],
@@ -892,7 +892,7 @@
       ]
     },
     {
-      "order": 4303,
+      "order": 4309,
       "modules": [
         "sec_summarizer"
       ],
@@ -907,7 +907,7 @@
       ]
     },
     {
-      "order": 4325,
+      "order": 4331,
       "modules": [
         "us_stock_screener"
       ],
@@ -922,7 +922,7 @@
       ]
     },
     {
-      "order": 4350,
+      "order": 4356,
       "modules": [],
       "enable_flags": [
         "ENABLE_TECH_MAP_DIGEST"
@@ -935,7 +935,7 @@
       ]
     },
     {
-      "order": 4363,
+      "order": 4369,
       "modules": [],
       "enable_flags": [
         "ENABLE_ALERT",
@@ -949,7 +949,7 @@
       ]
     },
     {
-      "order": 4373,
+      "order": 4379,
       "modules": [
         "alert_notifier"
       ],
@@ -962,7 +962,7 @@
       ]
     },
     {
-      "order": 4403,
+      "order": 4409,
       "modules": [
         "stock_snapshot_writer"
       ],
@@ -977,7 +977,7 @@
       ]
     },
     {
-      "order": 4435,
+      "order": 4441,
       "modules": [
         "longterm_scenario"
       ],
@@ -992,7 +992,7 @@
       ]
     },
     {
-      "order": 4464,
+      "order": 4470,
       "modules": [],
       "enable_flags": [
         "ENABLE_PICK_OUTCOMES"
@@ -1005,7 +1005,7 @@
       ]
     },
     {
-      "order": 4481,
+      "order": 4487,
       "modules": [],
       "enable_flags": [
         "ENABLE_UNIVERSE_FACTOR_IC"
@@ -1018,7 +1018,7 @@
       ]
     },
     {
-      "order": 4499,
+      "order": 4505,
       "modules": [],
       "enable_flags": [
         "ENABLE_COT_COMMODITY_IC"
@@ -1031,7 +1031,7 @@
       ]
     },
     {
-      "order": 4519,
+      "order": 4525,
       "modules": [
         "size_tier_classifier"
       ],
@@ -1044,7 +1044,7 @@
       ]
     },
     {
-      "order": 4559,
+      "order": 4565,
       "modules": [
         "us_fundamental_rotator"
       ],
@@ -1059,7 +1059,7 @@
       ]
     },
     {
-      "order": 4582,
+      "order": 4588,
       "modules": [
         "us_8k_monitor"
       ],
@@ -1074,7 +1074,7 @@
       ]
     },
     {
-      "order": 4607,
+      "order": 4613,
       "modules": [
         "business_summary_fetcher"
       ],
@@ -1089,7 +1089,7 @@
       ]
     },
     {
-      "order": 4630,
+      "order": 4636,
       "modules": [
         "scenario_analyzer"
       ],
@@ -1104,7 +1104,7 @@
       ]
     },
     {
-      "order": 4660,
+      "order": 4666,
       "modules": [
         "credit_data"
       ],
@@ -1119,7 +1119,7 @@
       ]
     },
     {
-      "order": 4683,
+      "order": 4689,
       "modules": [
         "stress_tester"
       ],
@@ -1134,7 +1134,7 @@
       ]
     },
     {
-      "order": 4722,
+      "order": 4728,
       "modules": [
         "insider_monitor"
       ],
@@ -1149,7 +1149,7 @@
       ]
     },
     {
-      "order": 4755,
+      "order": 4761,
       "modules": [
         "dividend_calendar"
       ],
@@ -1164,7 +1164,7 @@
       ]
     },
     {
-      "order": 4776,
+      "order": 4782,
       "modules": [
         "alpha_attributer",
         "learning_audit_log",
@@ -1184,7 +1184,7 @@
       ]
     },
     {
-      "order": 4874,
+      "order": 4880,
       "modules": [
         "factor_crowding_monitor"
       ],
@@ -1199,7 +1199,7 @@
       ]
     },
     {
-      "order": 4903,
+      "order": 4909,
       "modules": [
         "backtester"
       ],
@@ -1214,7 +1214,7 @@
       ]
     },
     {
-      "order": 4928,
+      "order": 4934,
       "modules": [
         "self_evaluator"
       ],
@@ -1229,7 +1229,7 @@
       ]
     },
     {
-      "order": 4954,
+      "order": 4960,
       "modules": [
         "screener_sector_heatmap"
       ],
@@ -1244,7 +1244,7 @@
       ]
     },
     {
-      "order": 4975,
+      "order": 4981,
       "modules": [
         "portfolio_optimizer"
       ],
@@ -1259,7 +1259,7 @@
       ]
     },
     {
-      "order": 5001,
+      "order": 5007,
       "modules": [
         "correlation_heatmap"
       ],
@@ -1274,7 +1274,7 @@
       ]
     },
     {
-      "order": 5023,
+      "order": 5029,
       "modules": [
         "position_sizer"
       ],
@@ -1289,7 +1289,7 @@
       ]
     },
     {
-      "order": 5082,
+      "order": 5088,
       "modules": [
         "sector_rotation_detector"
       ],
@@ -1302,7 +1302,7 @@
       ]
     },
     {
-      "order": 5110,
+      "order": 5116,
       "modules": [
         "ignition_detector"
       ],
@@ -1315,7 +1315,7 @@
       ]
     },
     {
-      "order": 5135,
+      "order": 5141,
       "modules": [
         "technology_mapper"
       ],
@@ -1330,7 +1330,7 @@
       ]
     },
     {
-      "order": 5161,
+      "order": 5167,
       "modules": [
         "technology_cluster_engine"
       ],
@@ -1345,7 +1345,7 @@
       ]
     },
     {
-      "order": 5187,
+      "order": 5193,
       "modules": [
         "emerging_technology_detector"
       ],
@@ -1358,7 +1358,7 @@
       "produces": []
     },
     {
-      "order": 5212,
+      "order": 5218,
       "modules": [
         "cluster_graph_exporter"
       ],
@@ -1371,7 +1371,7 @@
       "produces": []
     },
     {
-      "order": 5242,
+      "order": 5248,
       "modules": [
         "jp_us_sector_correlation"
       ],
@@ -1384,7 +1384,7 @@
       ]
     },
     {
-      "order": 5269,
+      "order": 5275,
       "modules": [
         "rule_optimizer"
       ],
@@ -1399,7 +1399,7 @@
       ]
     },
     {
-      "order": 5340,
+      "order": 5346,
       "modules": [
         "academic_conf_tracker"
       ],
@@ -1414,7 +1414,7 @@
       ]
     },
     {
-      "order": 5361,
+      "order": 5367,
       "modules": [
         "industry_standard_tracker"
       ],
@@ -1429,7 +1429,7 @@
       ]
     },
     {
-      "order": 5391,
+      "order": 5397,
       "modules": [
         "taxonomy_hotness"
       ],
@@ -1442,7 +1442,7 @@
       ]
     },
     {
-      "order": 5416,
+      "order": 5422,
       "modules": [
         "alpha_attributer",
         "signal_aggregator"
@@ -1458,7 +1458,7 @@
       ]
     },
     {
-      "order": 5457,
+      "order": 5463,
       "modules": [
         "signal_aggregator"
       ],
@@ -1471,7 +1471,7 @@
       ]
     },
     {
-      "order": 5476,
+      "order": 5482,
       "modules": [
         "score_calculator"
       ],
@@ -1486,7 +1486,7 @@
       ]
     },
     {
-      "order": 5508,
+      "order": 5514,
       "modules": [],
       "enable_flags": [
         "ENABLE_DELIBERATION_QUEUE"
@@ -1499,7 +1499,7 @@
       ]
     },
     {
-      "order": 5530,
+      "order": 5536,
       "modules": [
         "dataset_builder"
       ],
@@ -1514,7 +1514,7 @@
       ]
     },
     {
-      "order": 5559,
+      "order": 5565,
       "modules": [
         "corrector_applier"
       ],
@@ -1527,7 +1527,7 @@
       ]
     },
     {
-      "order": 5581,
+      "order": 5587,
       "modules": [
         "inference_engine"
       ],
@@ -1542,7 +1542,7 @@
       ]
     },
     {
-      "order": 5603,
+      "order": 5609,
       "modules": [
         "notion_obsidian_writer"
       ],
@@ -1557,7 +1557,7 @@
       ]
     },
     {
-      "order": 5626,
+      "order": 5632,
       "modules": [
         "job_posting_monitor"
       ],
@@ -1572,7 +1572,7 @@
       ]
     },
     {
-      "order": 5659,
+      "order": 5665,
       "modules": [
         "executive_transition_tracker"
       ],
@@ -1587,7 +1587,7 @@
       ]
     },
     {
-      "order": 5694,
+      "order": 5700,
       "modules": [
         "facility_expansion_monitor"
       ],
@@ -1602,7 +1602,7 @@
       ]
     },
     {
-      "order": 5728,
+      "order": 5734,
       "modules": [
         "event_horizon_scanner"
       ],
@@ -1617,7 +1617,7 @@
       ]
     },
     {
-      "order": 5753,
+      "order": 5759,
       "modules": [
         "options_strategy_advisor"
       ],
@@ -1633,7 +1633,7 @@
       ]
     },
     {
-      "order": 5791,
+      "order": 5797,
       "modules": [
         "ontology_exporter"
       ],
@@ -1648,7 +1648,7 @@
       ]
     },
     {
-      "order": 5820,
+      "order": 5826,
       "modules": [
         "weekly_report_generator"
       ],
@@ -1663,7 +1663,7 @@
       ]
     },
     {
-      "order": 5846,
+      "order": 5852,
       "modules": [
         "price_history_writer"
       ],
@@ -1678,7 +1678,7 @@
       ]
     },
     {
-      "order": 5886,
+      "order": 5892,
       "modules": [
         "module_ledger"
       ],

@@ -3531,8 +3531,14 @@ def run_all_tasks(mode: str = "all") -> dict:
                                         max(0, min(100,
                                             c.get("composite_score", 50) + bonus * 0.2
                                         )), 1)
+                        logger.add("screener_feedback", "success",
+                                   f"品質スコア:{len(quality_cache)}銘柄 "
+                                   f"付与:{sfl_result.get('total_enriched', 0)}件")
                 except Exception as _e:
+                    # print だけだと実行ログに残らず、失敗に気づけない
                     print(f"  ⚠️  screenerフィードバックエラー（スキップ）: {_e}")
+                    logger.add("screener_feedback", "error",
+                               f"{type(_e).__name__}: {str(_e)[:150]}")
 
                 # [A-7] 決算サプライズ分析（screener通過銘柄対象）
                 try:
