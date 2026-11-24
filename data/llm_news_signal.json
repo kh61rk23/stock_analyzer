@@ -1,33 +1,51 @@
 {
-  "_comment": "S8 LLMニュース・アルファ（D-02=b・週次手動）。記入手順= 02_Configuration_Management/03_運用手順/S8_LLMニュースアルファ週次手動_手順書_20260712.md。上書き方式・signals空配列可。現状はsignal_aggregator未配線（参考情報・D-19で配線判断）。",
-  "as_of": "2026-10-30",
+  "_comment": "S8 LLMニュース・アルファ（D-02=b・週次・Muse 経由）。履歴の正本は BigQuery invest.llm_news_signals。signal_aggregator未配線（参考情報・D-19で配線判断）。",
+  "as_of": "2026-11-21",
   "signals": [
     {
-      "ticker": "ORN",
-      "market": "US",
       "direction": "bull",
+      "expire_date": "2026-12-19",
+      "market": "US",
+      "source_url": "https://news.northropgrumman.com/missiles/northrop-grumman-lands-1-6-billion-award-to-scale-pac-3-mse-propulsion-production",
       "strength": 2,
-      "thesis": "10月に計2.5億ドルの新規受注・変更契約。うち1.15億ドルはコンクリート部門で過去最大で、受注残の伸びがまだ株価に十分出ていない可能性",
-      "source_url": "https://stockhouse.com/news/press-releases/2026/10/29/orion-group-holdings-announces-new-contract-awards-of-250-million",
-      "expire_date": "2026-11-27"
+      "thesis": "11/16に米陸軍向けPAC-3 MSEの固体ロケットモーター等で16億ドルの複数年受注を獲得（8月の30億ドル枠組みの一環、生産能力を年600発から約2,000発へ拡大）したが、受注額の内訳・採算は未開示で市場への浸透はこれから",
+      "ticker": "NOC"
     },
     {
-      "ticker": "AES",
+      "direction": "bear",
+      "expire_date": "2026-12-19",
       "market": "US",
-      "direction": "bull",
-      "strength": 1,
-      "thesis": "10/28 に欧州委員会が AES の合併の外国補助金審査を終了し、クロージングの条件が1つ満たされた。残る承認が進めば買収価格との差が縮む",
-      "source_url": "https://rallies.ai/news/aes-corp-european-commission-closes-preliminary-review-of-aes-merger-on-october-28-2026-f2436daa3cb39174",
-      "expire_date": "2026-11-27"
+      "source_url": "https://news.bgov.com/federal-contracting/dells-11-billion-cloud-license-award-needs-redo-court-says",
+      "strength": 2,
+      "thesis": "11/17に米連邦請求裁判所が米海軍の114億ドル・クラウドライセンス契約（Dell受注）の破棄と再競争を命令し、機密注文も新契約まで停止されたが、再競争での勝敗は未定で大型枠組みの剥落リスクが残る",
+      "ticker": "DELL"
     },
     {
-      "ticker": "RRC",
-      "market": "US",
       "direction": "bull",
+      "expire_date": "2026-12-19",
+      "market": "JP",
+      "source_url": "https://minkabu.jp/news/4669662",
+      "strength": 2,
+      "thesis": "11/20にGPUサーバーシステム約4億500万円の大口受注を獲得し、12月〜来年3月に売上計上予定。今期売上予想33億4,400万円の約12%に相当するが、業績への影響は精査中で数字がまだ伝わっていない",
+      "ticker": "3237.T"
+    },
+    {
+      "direction": "bull",
+      "expire_date": "2026-12-19",
+      "market": "JP",
+      "source_url": "https://finance.yahoo.co.jp/news/detail/579a46fccfc9143228f72b7ca845fb84e56a5517",
       "strength": 1,
-      "thesis": "EQT が Range Resources を全株式交換で買収することで合意（10/26 報道）。交換比率に対する鞘が残っていれば縮小が見込める",
-      "source_url": "https://www.stocktitan.net/news/2026-10-26/",
-      "expire_date": "2026-11-27"
+      "thesis": "11/18に三菱重工と国産ソブリンAI・ソブリンクラウド向けAIモジュール型データセンターの協業検討で覚書を締結したが、MOU段階で具体的な受注・金額はなく、収益化の道筋はこれから",
+      "ticker": "3778.T"
+    },
+    {
+      "direction": "bull",
+      "expire_date": "2026-12-19",
+      "market": "US",
+      "source_url": "https://investor.regeneron.com/news-releases/news-release-details/livsayistm-cemdisiran-approved-fda-first-and-only-sirna-therapy",
+      "strength": 1,
+      "thesis": "11/18にFDAがLivsayis（cemdisiran）を重症筋無力症向け初のsiRNA治療として承認し、同社初の神経領域薬となったが、承認日は1.3%安と織り込み済みの反応で、年4回投与の新薬の売上寄与はこれから",
+      "ticker": "REGN"
     }
   ]
 }
