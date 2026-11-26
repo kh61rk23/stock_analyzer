@@ -211,7 +211,7 @@ def write_ticker_notes(cfg, results: dict) -> list:
         new_entry = [
             f"## {today} スクリーニング通過",
             f"- composite_score: **{score:.1f}**",
-            f"- PER: {per:.1f} / PBR: {pbr:.2f} / ROE: {roe:.1f}%" if all([per,pbr,roe]) else "",
+            f"- PER: {per:.1f} / PBR: {pbr:.2f} / ROE: {roe * 100:.1f}%" if all([per,pbr,roe]) else "",
             f"- DCF理論株価: {intrinsic:,.0f}円 ({discount:+.1f}%)" if intrinsic else "",
             "- ステータス: 検討中",
             "- 判断メモ: <!-- ここに記入 -->",

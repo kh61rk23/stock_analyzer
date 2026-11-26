@@ -165,16 +165,14 @@ def country_of(ticker) -> str:
 
 
 def roe_pct(v):
-    """日本株の候補の ROE を百分率にそろえる（純関数）。
-    候補の roe は書き手によって小数（0.155）と百分率（15.5）が混ざっている。小数のまま「:.0f%」で出すと
-    ROE 15% の会社が「ROE:0%」になるので、絶対値が1未満なら小数とみなして100倍する（stock_screener と同じ判定）。"""
+    """日本株の候補の ROE（小数・0.155＝15.5%）を表示用の百分率にする（純関数）。数でなければ None。"""
     try:
         f = float(v)
     except (TypeError, ValueError):
         return None
     if f != f:
         return None
-    return f * 100 if abs(f) < 1 else f
+    return f * 100
 
 
 def pick_line(c: dict) -> str:

@@ -850,9 +850,9 @@ def _section_screener(results: dict) -> list:
         ra    = c.get("risk_adjusted_score", score)
         per_s = f"{c['per']:.1f}x"  if c.get("per")  else "N/A"
         pbr_s = f"{c['pbr']:.2f}x"  if c.get("pbr")  else "N/A"
-                # stock_screener は roe を「%値」で格納する（_pct() は比率→% 変換なので使わない）。
+        # stock_screener の候補の roe は小数（0.155＝15.5%）
         _roe = c.get("roe")
-        roe_s = f"{float(_roe):.1f}%" if _roe is not None else "N/A"
+        roe_s = f"{float(_roe) * 100:.1f}%" if _roe is not None else "N/A"
         dy_s  = _pct(c.get("dividend_yield"))
         # ボラ調整後スコアが元スコアより大幅に低い場合に ▼ マークを表示
         ra_mark = "▼" if (score - ra) > 5 else ""
@@ -3254,8 +3254,8 @@ def _section_action_guide(results: dict) -> list:
             score  = c.get("composite_score", 0)
             reason_parts = []
             if c.get("per") and c["per"] < 20:        reason_parts.append(f"PER割安({c['per']:.1f}x)")
-            # roe は %値（上の表と同じ理由）。0.10 判定だと ROE 0.2% でも「ROE高」になっていた。
-            if c.get("roe") and c["roe"] >= 10:       reason_parts.append(f"ROE高({c['roe']:.0f}%)")
+            # roe は小数（上の表と同じ）。0.10＝10%
+            if c.get("roe") and c["roe"] >= 0.10:     reason_parts.append(f"ROE高({c['roe'] * 100:.0f}%)")
             if c.get("analyst_upside") and c["analyst_upside"] >= 0.15:
                 reason_parts.append(f"上昇余地({c['analyst_upside']*100:+.0f}%)")
             if c.get("dividend_yield") and c["dividend_yield"] >= 0.03:

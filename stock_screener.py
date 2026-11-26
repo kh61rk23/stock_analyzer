@@ -1687,7 +1687,8 @@ def _screen_sector(sector_code: str, sector_name: str,
             "sector_name":    sector_name,
             "per":            data.get("per"),
             "pbr":            data.get("pbr"),
-            "roe":            round(data["roe"] * 100, 1) if data.get("roe") is not None else None,
+            # 小数（0.155＝15.5%）。data["roe"] と同じ単位で、**scores に混ざる data の roe とも一致させる
+            "roe":            data.get("roe"),
             "market_cap_b":   data.get("market_cap_b"),
             "avg_volume":     data.get("avg_volume"),
             "analyst_count":  data.get("analyst_count"),
@@ -1917,7 +1918,7 @@ def _save_screener_report(result: dict, cfg) -> None:
         for c in passed[:30]:
             per   = f"{c['per']:.1f}" if c["per"] else "N/A"
             pbr   = f"{c['pbr']:.1f}" if c["pbr"] else "N/A"
-            roe   = f"{c['roe']:.1f}" if c["roe"] is not None else "N/A"
+            roe   = f"{c['roe'] * 100:.1f}" if c["roe"] is not None else "N/A"
             acr   = f"{c['accrual_ratio']:.3f}({c['accrual_tier']})" if c.get("accrual_ratio") is not None else "N/A"
             disc  = f"{c.get('discovery_score', 0):.0f}"
             lines.append(
@@ -2504,6 +2505,7 @@ if __name__ == "__main__":
         for c in sorted(result["candidates"],
                         key=lambda x: x["composite_score"], reverse=True)[:5]:
             if c["pass_filters"]:
-                print(f"  {c['ticker']} | PER:{c['per']} | ROE:{c['roe']}% "
+                _roe_s = f"{c['roe'] * 100:.1f}" if c.get("roe") is not None else "N/A"
+                print(f"  {c['ticker']} | PER:{c['per']} | ROE:{_roe_s}% "
                       f"| score:{c['composite_score']} | accrual:{c['accrual_tier']} "
                       f"| disc:{c['discovery_score']:.0f}")

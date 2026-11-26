@@ -103,14 +103,18 @@ class TestPearlDedupe:
 
 
 class TestRoeUnit:
-    def test_screener_stores_roe_as_percent(self):
-        assert 'round(data["roe"] * 100, 1)' in _src("stock_screener.py")
+    # 候補の roe は小数（0.155＝15.5%）。data と同じ単位にしないと、**scores に混ざる data の roe で
+    # テクニカルのある銘柄だけ小数に戻り、単位が割れる
+    def test_screener_stores_roe_as_fraction(self):
+        src = _src("stock_screener.py")
+        assert '"roe":            data.get("roe"),' in src
+        assert 'round(data["roe"] * 100, 1)' not in src
 
-    def test_weekly_report_does_not_multiply_roe_again(self):
+    def test_weekly_report_converts_fraction_to_percent(self):
         src = _src("weekly_report_generator.py")
-        assert '_pct(c.get("roe"))' not in src
-        assert 'c["roe"] >= 0.10' not in src
-        assert "c['roe']*100" not in src
+        assert 'float(_roe) * 100' in src
+        assert 'c["roe"] >= 0.10' in src
+        assert 'c["roe"] >= 10' not in src
 
 
 class TestUsSectorTable:
