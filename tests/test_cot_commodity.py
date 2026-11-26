@@ -2,10 +2,25 @@
 from datetime import date, timedelta
 from types import SimpleNamespace
 
+import pytest
+
 import cot_signal as cs
 import market_positioning as mp
 
 LAST = date(2026, 10, 27)
+
+
+class _FrozenDate(date):
+    """鮮度の判定（is_fresh）の「今日」を LAST の数日後に固定する。実際の日付で測ると、作り物の週が
+    COT_SIGNAL_STALE_DAYS を過ぎた日からテストが落ちる（日付に依る時限式の失敗）。"""
+    @classmethod
+    def today(cls):
+        return LAST + timedelta(days=3)
+
+
+@pytest.fixture(autouse=True)
+def _freeze_today(monkeypatch):
+    monkeypatch.setattr(cs, "date", _FrozenDate)
 IMPACT = {"OILX": {"jp": [("1009", "+", 3), ("1022", "-", 3)], "us": [("XLE", "+", 3)]},
           "FOODX": {"jp": [("1004", "-", 3)], "us": [("XLP", "-", 3)]}}
 CFG = SimpleNamespace(

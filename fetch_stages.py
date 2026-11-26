@@ -188,11 +188,22 @@ def run_jp_filings(cfg, results: dict, logger, in_mode=lambda key: True, probe=N
                 logger.add("seisakudb", "skipped", f"スキップ（{res.get('reason', '')}）")
             else:
                 st = res.get("stopped") or ""
-                logger.add("seisakudb", "warn" if (res.get("errors") or (st and st != "budget")) else "success",
+                logger.add("seisakudb", seisakudb_status(res),
                            f"直近{res.get('recent', 0)}件 / 個社{res.get('companies_ok', 0)}社 / "
                            f"経済安保{res.get('certs', 0)}件 / API {res.get('calls', 0)}回" + (f" / 停止: {st}" if st else ""))
         except Exception as exc:
             logger.add("seisakudb", "error", f"{type(exc).__name__}: {str(exc)[:80]}")
+
+def seisakudb_status(res: dict) -> str:
+    """政策DB の取り込み結果 → 実行台帳の状態（純関数）。
+    政策DB の上限は日次だけ。429 で止まっても取れた分は保存済みで、残りは次の回に最終取得日が古い順で
+    続きを取るので、個社を1社でも進めた回は予算切れ（budget）と同じく正常として扱う（毎回 ⚠️ にしない）。
+    1社も進めずに 429 で止まった回・認証拒否・保存の失敗は warn。"""
+    st = str(res.get("stopped") or "")
+    progressed = (res.get("companies_ok") or 0) + (res.get("companies_empty") or 0) > 0
+    carry_over = st == "budget" or ("429" in st and progressed)
+    return "warn" if (res.get("errors") or (st and not carry_over)) else "success"
+
 
 RUNNERS = {"jp_filings": run_jp_filings}
 

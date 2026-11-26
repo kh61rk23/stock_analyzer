@@ -46,11 +46,20 @@
 from __future__ import annotations
 
 import json
+import math
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Optional
 
 from config_sync import sync_module_constants
+
+
+def _finite(v) -> bool:
+    """数として表示できる値か（None・NaN・inf・文字列は False）。平均が NaN のまま「+nan%」と出ないようにする。"""
+    try:
+        return v is not None and math.isfinite(float(v))
+    except (TypeError, ValueError):
+        return False
 
 # ── 定数 ──────────────────────────────────────────────────────
 FETCH_DELAY        = 0.3   # yfinance レート制限対策（秒）
@@ -660,7 +669,8 @@ def apply_surprise_flags(candidates: list, cache: dict, cfg=None,
             (f"純利益 直近四半期 前年比{pa['q_yoy'] * 100:+.0f}% vs 通期{pa['annual_yoy'] * 100:+.0f}%"
              f"（加速{acc * 100:+.0f}pt）" if acc is not None else "利益の加速度 算出不可")
             + f" × 会社予想の保守度{cons:.0f}点"
-            + (f"（過去{r.get('beat_count', 0)}回上振れ・平均{avg:+.1f}%）" if avg is not None else "")
+            + (f"（過去{r.get('beat_count', 0)}回上振れ・平均{avg:+.1f}%）" if _finite(avg)
+               else f"（過去{r.get('beat_count', 0)}回上振れ）" if r.get("beat_count") else "")
             + (f" | 直近{r.get('consecutive_pos')}期連続上振れ" if r.get("consecutive_pos") else "")
             + (f" | 直近{r.get('consecutive_neg')}期連続下振れ" if r.get("consecutive_neg") else ""))
         n_hi += c["is_high_prob_surprise"]

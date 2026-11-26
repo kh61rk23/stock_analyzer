@@ -44,7 +44,11 @@ def test_day_error_lines_collapse_without_summary():
 def test_seisakudb_429_and_budget():
     stop = nt.explain_step(_rec("jp_filings", "⚠️ [warn] seisakudb: 直近500件 / 個社216社 / 経済安保114件 / API 547回 / 停止: HTTP 429（レート上限）"))
     txt = " ".join(t for _, t in stop["lines"])
-    assert "429" in txt and "次の回で続き" in txt and stop["mark"] == "⚠️"
+    assert "429" in txt and "1社も進められない" in txt and stop["mark"] == "⚠️"
+    # 個社を進めたうえで日次の枠（429）に届いた回は正常（⏩）。毎回 ⚠️ が付かない
+    carry = nt.explain_step(_rec("jp_filings", "✅ [success] seisakudb: 直近500件 / 個社163社 / 経済安保114件 / API 557回 / 停止: HTTP 429（レート上限）"))
+    ctxt = " ".join(t for _, t in carry["lines"])
+    assert carry["mark"] == "✅" and "次の回で続き" in ctxt and "⚠️" not in [m for m, _ in carry["lines"]]
     ok = nt.explain_step(_rec("jp_filings", "✅ [success] seisakudb: 直近500件 / 個社305社 / 経済安保114件 / API 950回 / 停止: budget"))
     assert ok["mark"] == "✅" and any("正常" in t for _, t in ok["lines"])
 

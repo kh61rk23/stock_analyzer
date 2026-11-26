@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -333,6 +334,19 @@ ORDER BY dl.d DESC, dl.conviction DESC
 """
 
 
+def display_name(name, ticker: str) -> str:
+    """審議台帳の社名を表示用に整える（純関数）。
+    台帳の社名には「6418.T 日本金銭機械（社名はパケット…）」のように銘柄コードや注記が混ざることがあり、
+    そのまま14文字で切ると括弧が閉じないまま残る。先頭の銘柄コードと、最初の括弧からあとの注記を落とす。"""
+    n = str(name or "").strip()
+    code = ticker.split(".")[0] if ticker else ""
+    for head in (ticker, code):
+        if head and n.startswith(head):
+            n = n[len(head):].lstrip(" 　:：")
+    n = re.split(r"[（(]", n, maxsplit=1)[0].strip()
+    return n[:14]
+
+
 def deliberation_lines(rows: list[dict]) -> list[str]:
     """審議の結果とその後（審議した日以降の最初の終値から直近の終値まで・指数の ETF との差）。"""
     out = []
@@ -340,7 +354,7 @@ def deliberation_lines(rows: list[dict]) -> list[str]:
         ret = (r["c1"] / r["c0"] - 1) if r.get("c0") and r.get("c1") else None
         bret = (r["b1"] / r["b0"] - 1) if r.get("b0") and r.get("b1") else None
         tail = "株価なし" if ret is None else (f"その後 {_pct(ret)}" + (f"（超過 {_pct(ret - bret)}）" if bret is not None else ""))
-        name = (r.get("name") or "").strip()
+        name = display_name(r.get("name"), r.get("ticker") or "")
         out.append(f"    {r['d']} {name[:14]}（{r['ticker']}）: {r.get('verdict') or '-'}・確信度 {r.get('conviction') or '-'}"
                    f"・{r.get('approval') or '-'} → {tail}")
     return out

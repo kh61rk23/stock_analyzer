@@ -125,3 +125,14 @@ def test_invest_queue_defaults_follow_config():
     assert config.DELIBERATION_INTERVAL_DAYS == 6 and config.DELIBERATION_CLAIM_LIMIT == 5
     assert iq._cfg_int("DELIBERATION_INTERVAL_DAYS", 14) == 6
     assert iq._cfg_int("NO_SUCH_SETTING", 9) == 9
+
+
+def test_display_name_drops_ticker_and_note():
+    import pick_outcomes as po
+    # 台帳の社名に銘柄コードと注記が混ざっていても、括弧が開いたまま残らない
+    assert po.display_name("6418.T 日本金銭機械（社名はパケット（6418.T 日本金銭機械）の記載）", "6418.T") == "日本金銭機械"
+    assert po.display_name("5697.T サンユウ（社名はパケット", "5697.T") == "サンユウ"
+    assert po.display_name("スクロール", "8005.T") == "スクロール"
+    assert po.display_name("SUMCO", "3436.T") == "SUMCO"
+    assert po.display_name(None, "IONQ") == ""
+    assert "（" not in po.display_name("Allied Telesis（6835.T アライドテレシス）", "6835.T")

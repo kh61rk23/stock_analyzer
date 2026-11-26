@@ -164,6 +164,19 @@ def country_of(ticker) -> str:
     return _SUFFIX_COUNTRY.get(suf, f"その他（.{suf}）")
 
 
+def roe_pct(v):
+    """日本株の候補の ROE を百分率にそろえる（純関数）。
+    候補の roe は書き手によって小数（0.155）と百分率（15.5）が混ざっている。小数のまま「:.0f%」で出すと
+    ROE 15% の会社が「ROE:0%」になるので、絶対値が1未満なら小数とみなして100倍する（stock_screener と同じ判定）。"""
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return None
+    if f != f:
+        return None
+    return f * 100 if abs(f) < 1 else f
+
+
 def pick_line(c: dict) -> str:
     """スクリーナー通過銘柄1件の行（米国株サマリーと海外株で共通）。"""
     _nm = str(_jname(c) or c.get("ticker", ""))[:20]
@@ -460,8 +473,9 @@ def extract_alerts(cfg, results: dict) -> list:
                     _pp.append(f"PER:{c['per']:.1f}x")
                 if c.get("pbr"):
                     _pp.append(f"PBR:{c['pbr']:.1f}x")
-                if c.get("roe") is not None:
-                    _pp.append(f"ROE:{c['roe']:.0f}%")
+                _roe = roe_pct(c.get("roe"))
+                if _roe is not None:
+                    _pp.append(f"ROE:{_roe:.0f}%")
                 if _dy:
                     _pp.append(f"配当:{_dy*100:.1f}%")
                 line += f"\n    📌 {_jname(c)[:16]}（{c.get('ticker', '')}）: {' | '.join(_pp)}"

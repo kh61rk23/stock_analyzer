@@ -102,3 +102,17 @@ def test_fetch_runner_summary_does_not_hide_warnings():
     assert line.startswith("⚠️") and "警告1" in line and "失敗1" in line and "edinetdb_ingest、fudosan_ingest" in line
     assert fr.entry_line({"module": "m", "status": "alert", "note": "n"}).lstrip().startswith("❌")
     assert fr.entry_line({"module": "m", "status": "success", "note": "n"}).lstrip().startswith("✅")
+
+
+def test_seisakudb_status_429_with_progress_is_success():
+    # 日次の枠（429）に届いても個社を進めた回は正常。毎日 ⚠️ が付く原因だった
+    assert fs.seisakudb_status({"stopped": "HTTP 429（レート上限）", "companies_ok": 163, "companies_empty": 390}) == "success"
+    assert fs.seisakudb_status({"stopped": "HTTP 429（レート上限）", "companies_ok": 0, "companies_empty": 12}) == "success"
+    assert fs.seisakudb_status({"stopped": "budget", "companies_ok": 300}) == "success"
+    assert fs.seisakudb_status({"stopped": ""}) == "success"
+
+
+def test_seisakudb_status_real_problems_stay_warn():
+    assert fs.seisakudb_status({"stopped": "HTTP 429（レート上限）", "companies_ok": 0, "companies_empty": 0}) == "warn"
+    assert fs.seisakudb_status({"stopped": "HTTP 401（APIキーを確認）", "companies_ok": 5}) == "warn"
+    assert fs.seisakudb_status({"stopped": "budget", "companies_ok": 300, "errors": 1}) == "warn"
