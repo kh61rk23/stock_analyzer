@@ -25,7 +25,7 @@ def test_not_excluded(rel):
     assert not sir.is_excluded(rel)
 
 
-def test_collect_maps_rules_tools_and_invest_skills_only(tmp_path):
+def test_collect_maps_rules_and_tools_only_no_skills(tmp_path):
     (tmp_path / "tools").mkdir()
     (tmp_path / "skills" / "invest-dept").mkdir(parents=True)
     (tmp_path / "skills" / "invest-b1-bull").mkdir()
@@ -39,19 +39,10 @@ def test_collect_maps_rules_tools_and_invest_skills_only(tmp_path):
     dst = sorted(d for _, d in pairs)
     assert dst == sorted([
         "investment_dept/B1-bull.md", "investment_dept/_運用ルール.md",
-        "investment_dept/tools/fundamental_packet.py",
-        ".claude/skills/invest-dept/SKILL.md", ".claude/skills/invest-b1-bull/SKILL.md"])
-    assert "skills/invest-dept/key.pem" in excluded
-    assert skipped == []
-
-
-def test_collect_skips_non_text_in_skill(tmp_path):
-    (tmp_path / "skills" / "invest-dept").mkdir(parents=True)
-    (tmp_path / "skills" / "invest-dept" / "SKILL.md").write_text("x", encoding="utf-8")
-    (tmp_path / "skills" / "invest-dept" / "logo.png").write_bytes(b"\x89PNG")
-    pairs, _, skipped = sir.collect(tmp_path)
-    assert [d for _, d in pairs] == [".claude/skills/invest-dept/SKILL.md"]
-    assert skipped == ["skills/invest-dept/logo.png"]
+        "investment_dept/tools/fundamental_packet.py"])
+    # 審議スキル（invest-*）は同期しない。正本は Claude の投資部プラグイン（2026-12-03 から）
+    assert not any(d.startswith(".claude/") for d in dst)
+    assert excluded == [] and skipped == []
 
 
 def test_scan_detects_secrets(tmp_path):
@@ -89,14 +80,22 @@ class _FakeDocs:
         return self.rc
 
 
-def test_save_paths_lists_invest_skill_folders_only(tmp_path):
-    (tmp_path / ".claude/skills/invest-new").mkdir(parents=True)
-    (tmp_path / ".claude/skills/other").mkdir(parents=True)
-    paths = sir.save_paths(tmp_path, [(None, ".claude/skills/invest-x/SKILL.md")])
-    assert paths[0] == "investment_dept/"
-    assert set(paths[1:]) == {f".claude/skills/{n}/" for n in
-                              list(sir.KNOWN_SKILLS) + ["invest-new", "invest-x"]}
-    assert all(p.endswith("/") for p in paths)
+def test_save_paths_is_rules_only():
+    # .claude/skills/ を範囲に入れない（--prune で BQ の古いスキルに削除の印を付けないため）
+    assert sir.save_paths() == ("investment_dept/",)
+
+
+def test_main_ignores_old_skill_copies_in_stage(tmp_path, monkeypatch):
+    monkeypatch.setattr(sir, "SRC", _vault(tmp_path))
+    fake = _FakeDocs()
+    monkeypatch.setattr(sir, "_load_sync_config_docs", lambda: fake)
+    root = tmp_path / "stage"
+    old = root / ".claude/skills/invest-dept/SKILL.md"       # 以前の同期で写し先に残った古いスキル
+    old.parent.mkdir(parents=True)
+    old.write_text("old", encoding="utf-8")
+    assert sir.main(["--apply", "--prune", "--root", str(root)]) == 0
+    assert old.read_text(encoding="utf-8") == "old"         # 消しも上書きもしない
+    assert fake.calls[0][1] == ("investment_dept/",)
 
 
 def test_main_apply_copies_and_saves_to_bq_without_git(tmp_path, monkeypatch):
@@ -106,11 +105,11 @@ def test_main_apply_copies_and_saves_to_bq_without_git(tmp_path, monkeypatch):
     root = tmp_path / "stage"
     assert sir.main(["--apply", "--root", str(root)]) == 0
     assert (root / "investment_dept/_運用ルール.md").read_text(encoding="utf-8") == "_運用ルール.md"
-    assert (root / ".claude/skills/invest-b1-bull/SKILL.md").exists()
+    assert not (root / ".claude").exists()
     assert not (root / ".git").exists()
     (r, paths, source, delete_missing) = fake.calls[0]
     assert r == root and source == "invest-rules" and delete_missing is False
-    assert "investment_dept/" in paths and ".claude/skills/invest-dept/" in paths
+    assert paths == ("investment_dept/",)
 
 
 def test_main_prune_marks_deletions(tmp_path, monkeypatch):

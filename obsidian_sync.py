@@ -729,7 +729,7 @@ def cmd_feedback(cfg) -> None:
 
 
 def cmd_rules() -> bool:
-    """投資部の部則・審議スキル（vault が正本）を BigQuery（private.state_files）へ保存する。
+    """投資部の部則（vault が正本）を BigQuery（private.state_files）へ保存する。審議スキルは同期しない（正本は Claude の投資部プラグイン）。
 
     部則は公開しないため git には入れない。クラウドの定時審議は state_store.py restore で BQ から取り出して読む。
     写し先は作業コピー・同期用 clone の外（RULES_STAGE）。差分が無ければ load job も出さない。

@@ -1,16 +1,19 @@
 #!/usr/bin/env python3
-"""投資部の部則・ツール・審議スキルを vault から BigQuery（private.state_files）へ保存する（vault が正本）。
+"""投資部の部則・ツールを vault から BigQuery（private.state_files）へ保存する（vault が正本）。
 
 部則は公開しないため git には入れない。vault から写し先（--root。既定は作業コピー）の下の
-investment_dept/・.claude/skills/invest-*/（git 管理外）へ写し、state_store.save_scoped(source="invest-rules")
+investment_dept/（git 管理外）へ写し、state_store.save_scoped(source="invest-rules")
 で BQ へ保存する（load job だけ・無料）。クラウドの routine は
-`python3 state_store.py restore --prefix investment_dept/ .claude/skills/invest- --force` で取り出して読む。
+`python3 state_store.py restore --prefix investment_dept/ --force` で取り出して読む。
+
+審議スキル（invest-*）は同期しない（2026-12-03 から）。スキルの正本は Claude にアップロードした
+投資部プラグイン（kenta-b-investment）で、クラウドの routine もプラグインのスキルを読む。
+BQ に残っている .claude/skills/invest-* の古い版は、この同期では更新も削除もしない（範囲に入れない）。
 
 同期元（vault: Vault2_ClaudeCode_Local/CEO室/departments/B-investment）:
   B1-bull.md / B2-bear.md / B3-devil.md / B4-analyst.md / _運用ルール.md / CLAUDE.md / README.md /
   F補遺_作成指示.md / 25_デビル校正ノート.md          → investment_dept/
   tools/fundamental_packet.py                       → investment_dept/tools/
-  skills/invest-*/（SKILL.md ほかテキスト）           → .claude/skills/invest-*/
 
 既定は dry-run（コピー・保存をしない）。実行するには --apply。
 
@@ -39,16 +42,12 @@ REPO = Path(__file__).resolve().parent.parent            # 写し先（--root �
 SRC = (Path.home() / "Documents" / "Obsidian_Local" / "Vault2_ClaudeCode_Local" / "CEO室"
        / "departments" / "B-investment")
 DST_RULES = "investment_dept"
-DST_SKILLS = ".claude/skills"
 BQ_SOURCE = "invest-rules"
 
 RULE_FILES = ["B1-bull.md", "B2-bear.md", "B3-devil.md", "B4-analyst.md", "_運用ルール.md", "CLAUDE.md",
               "README.md", "F補遺_作成指示.md", "25_デビル校正ノート.md"]
 TOOL_FILES = ["tools/fundamental_packet.py"]
-SKILL_PREFIX = "invest-"
-# vault から一時的に消えても、BQ の版に削除の印を付けられるよう範囲に入れておくスキル
-KNOWN_SKILLS = ("invest-dept", "invest-b1-bull", "invest-b2-bear", "invest-b3-devil", "invest-b4-reporter")
-SKILL_EXCLUDE_DIRS = {"dist"}
+EXCLUDE_DIRS = {"dist"}
 
 EXCLUDE_NAME_PATTERNS = [          # 小文字で比較する
     ".ds_store", ".env*", "*.pem", "*.p12", "*.bak*", "*.skill", "*.zip",
@@ -75,7 +74,7 @@ def nfc(s: str) -> str:
 def is_excluded(rel: str) -> bool:
     """同期しないパスか。ファイル名の除外パターン、または除外フォルダ（dist 等）配下。"""
     parts = Path(nfc(rel)).parts
-    if any(p in SKILL_EXCLUDE_DIRS for p in parts[:-1]):
+    if any(p in EXCLUDE_DIRS for p in parts[:-1]):
         return True
     low = parts[-1].lower()
     return any(fnmatch.fnmatch(low, pat) for pat in EXCLUDE_NAME_PATTERNS)
@@ -102,15 +101,6 @@ def collect(src: Path | None = None) -> tuple:
         p = src / rel
         if p.is_file():
             consider(p, f"{DST_RULES}/{rel}", rel)
-    skills = src / "skills"
-    if skills.is_dir():
-        for d in sorted(skills.iterdir()):
-            if not (d.is_dir() and d.name.startswith(SKILL_PREFIX)):
-                continue
-            for p in sorted(d.rglob("*")):
-                if p.is_file():
-                    rel = str(p.relative_to(skills))
-                    consider(p, f"{DST_SKILLS}/{rel}", f"skills/{rel}")
     return pairs, excluded, skipped
 
 
@@ -122,34 +112,19 @@ def scan(path: Path) -> list:
     return [pat.pattern for pat in SECRET_PATTERNS if pat.search(text)]
 
 
-def _skill_dirs(root: Path) -> list:
-    skills = Path(root) / DST_SKILLS
-    if not skills.is_dir():
-        return []
-    return [d.name for d in sorted(skills.iterdir()) if d.is_dir() and d.name.startswith(SKILL_PREFIX)]
-
-
 def _dst_files(root: Path) -> list:
-    """写し先に今あるファイル（root からの相対パス）。"""
-    out = []
-    roots = [Path(root) / DST_RULES] + [Path(root) / DST_SKILLS / n for n in _skill_dirs(root)]
-    for r in roots:
-        if r.is_dir():
-            out += [str(p.relative_to(root)) for p in sorted(r.rglob("*"))
-                    if p.is_file() and p.name != ".DS_Store"]
-    return out
+    """写し先の investment_dept/ に今あるファイル（root からの相対パス）。"""
+    r = Path(root) / DST_RULES
+    if not r.is_dir():
+        return []
+    return [str(p.relative_to(root)) for p in sorted(r.rglob("*")) if p.is_file() and p.name != ".DS_Store"]
 
 
-def save_paths(root: Path, pairs) -> tuple:
-    """BQ へ保存する範囲（root からの相対・フォルダは末尾 /）。investment_dept/ と invest-* のスキルごとのフォルダ。
-    state_store の範囲はフォルダ単位なので、.claude/skills/ 全体ではなく invest-* だけを並べる
-    （他のスキルを範囲に入れると、手元に無いだけで削除の印が付く）。"""
-    names = set(KNOWN_SKILLS) | set(_skill_dirs(root))
-    for _, d in pairs:
-        parts = d.split("/")
-        if d.startswith(DST_SKILLS + "/") and len(parts) > 3:
-            names.add(parts[2])
-    return (f"{DST_RULES}/",) + tuple(f"{DST_SKILLS}/{n}/" for n in sorted(names))
+def save_paths() -> tuple:
+    """BQ へ保存する範囲（root からの相対・フォルダは末尾 /）。investment_dept/ だけ。
+    .claude/skills/ は範囲に入れない。スキルは同期の対象外で、範囲に入れると --prune のときに
+    BQ に残っている古いスキルの版へ削除の印が付く（消すかどうかは別に決める）。"""
+    return (f"{DST_RULES}/",)
 
 
 def _load_sync_config_docs():
@@ -207,7 +182,7 @@ def main(argv=None) -> int:
         return 2
 
     print(f"同期元: {SRC}")
-    print(f"写し先: {REPO}/{DST_RULES} と {DST_SKILLS}/{SKILL_PREFIX}*（git 管理外）→ BQ private.state_files")
+    print(f"写し先: {REPO}/{DST_RULES}（git 管理外）→ BQ private.state_files")
     print(f"同期対象: {len(pairs)}件 / 追加・更新: {len(todo)}件 / 除外: {len(excluded)}件 / "
           f"非テキストでスキップ: {len(skipped)}件 / 写し先のみ（{'削除する' if args.prune else '削除しない'}）: {len(orphans)}件")
     for _, dst_rel, mark in todo:
@@ -233,11 +208,11 @@ def main(argv=None) -> int:
             (REPO / rel).unlink()
         print(f"削除: {len(orphans)}件")
     scd = _load_sync_config_docs()
-    renamed = sum(scd.normalize_names(REPO / r) for r in [DST_RULES] + [f"{DST_SKILLS}/{n}" for n in _skill_dirs(REPO)])
+    renamed = scd.normalize_names(REPO / DST_RULES)
     if renamed:
         print(f"ファイル名を NFC にそろえた: {renamed}件")
     # 削除の印は --prune のときだけ（既定は追加・更新だけ）
-    return scd.save_to_bq(REPO, save_paths(REPO, pairs), BQ_SOURCE, delete_missing=args.prune)
+    return scd.save_to_bq(REPO, save_paths(), BQ_SOURCE, delete_missing=args.prune)
 
 
 if __name__ == "__main__":
