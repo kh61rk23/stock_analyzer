@@ -186,6 +186,47 @@ def test_index_days_and_pointer_rules():
     # 週末の欠落は進める。古い平日の欠落（祝日）も進める
     assert u.advance_pointer({"2026-10-05": "missing", "2026-10-10": "missing"}, today) == "2026-10-10"
     assert u.advance_pointer({"2026-10-08": "ok", "2026-10-09": "ok", "2026-10-10": "missing"}, today) == "2026-10-10"
+    # 遮断（error）の日は古くても進めない。祝日扱いで済みにすると、その日の提出を取りこぼす
+    assert u.advance_pointer({"2026-10-05": "ok", "2026-10-06": "error", "2026-10-07": "ok"}, today) == "2026-10-05"
+
+
+class _Resp:
+    def __init__(self, status_code, text=""):
+        self.status_code = status_code
+        self.text = text
+
+
+def _patch_get(monkeypatch, resp):
+    seen = {}
+
+    def fake_get(url, **kw):
+        seen.update(kw)
+        return resp
+
+    monkeypatch.setattr(u.sec_client, "get", fake_get)
+    return seen
+
+
+def test_fetch_daily_index_reads_403_as_holiday_or_block(monkeypatch):
+    thanksgiving = date(2026, 11, 26)  # 木曜・SEC 休業日。索引が無く 403 が返る
+    seen = _patch_get(monkeypatch, _Resp(403, "<Error><Code>AccessDenied</Code></Error>"))
+    assert u.fetch_daily_index(thanksgiving, None) == ("missing", set())
+    assert seen.get("pass_403") is True   # 休業日の 403 で sec_client に遮断の警告を出させない
+
+    _patch_get(monkeypatch, _Resp(403, "Your Request Originates from an Undeclared Automated Tool"))
+    assert u.fetch_daily_index(thanksgiving, None) == ("error", set())
+
+    _patch_get(monkeypatch, None)   # 通信失敗・429/5xx の再試行切れ
+    assert u.fetch_daily_index(thanksgiving, None) == ("error", set())
+
+    _patch_get(monkeypatch, _Resp(200, IDX))
+    assert u.fetch_daily_index(date(2026, 10, 8), None) == ("ok", {320193, 789019})
+
+
+def test_judge_warns_when_daily_index_was_blocked():
+    info = {"ok": 5, "no_facts": 0, "error": 0, "attempted": 5, "aborted": "", "index_errors": ["2026-12-01"]}
+    status, note = u.judge(info)
+    assert status == "warn" and "2026-12-01" in note
 
 
 def _uni(*pairs):

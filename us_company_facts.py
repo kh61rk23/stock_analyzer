@@ -597,14 +597,18 @@ def index_days_to_fetch(last_done: str | None, today: date) -> list:
 
 
 def advance_pointer(results: dict, today: date) -> str | None:
-    """日付→取得結果('ok'/'missing')から、次回の起点（取得済みの最後の日）を決める。
+    """日付→取得結果('ok'/'missing'/'error')から、次回の起点（取得済みの最後の日）を決める。
 
+    error（SEC に遮断された・取れなかった）の日は古さに関係なくそこで止める。祝日扱いで進めると、
+    その日に提出した会社を取り直さないまま済みにしてしまうため。
     平日で missing の日は、直近3日以内なら未公開の可能性があるのでそこで止める（翌回に再試行）。
     それより古い欠落は祝日とみなして進める。週末の欠落は常に進める。
     """
     done = None
     for d in sorted(results):
         day = date.fromisoformat(d)
+        if results[d] == "error":
+            break
         if results[d] == "missing" and day.weekday() < 5 and (today - day).days <= 3:
             break
         done = d
@@ -723,14 +727,22 @@ def load_universe(cfg) -> dict:
     return uni
 
 
-def fetch_daily_index(day: date, cfg) -> set | None:
-    """その日の 10-K/10-Q 提出会社の CIK 集合。未公開・休場は None。"""
+def fetch_daily_index(day: date, cfg) -> tuple[str, set]:
+    """(outcome, その日の 10-K/10-Q 提出会社の CIK 集合)。
+
+    outcome は ok（一覧あり）／missing（休業日・未公開で一覧が無い）／error（遮断・通信失敗で取れていない）。
+    SEC は存在しないファイルにも 403 を返すので、403 は本文の遮断の文言で読み分ける（sec_filings と同じ判定）。
+    休業日の 403 を遮断の警告として出さないよう、sec_client には 403 をそのまま返させる。"""
+    from sec_filings import index_outcome
     q = (day.month - 1) // 3 + 1
     url = DAILY_INDEX_URL.format(y=day.year, q=q, ymd=day.strftime("%Y%m%d"))
-    resp = sec_client.get(url, cfg=cfg, accept="text/plain", timeout=60, max_retries=2)
-    if resp is None or resp.status_code != 200:
-        return None
-    return parse_daily_index(resp.text)
+    resp = sec_client.get(url, cfg=cfg, accept="text/plain", timeout=60, max_retries=2, pass_403=True)
+    if resp is None:
+        return "error", set()
+    outcome = index_outcome(day, resp.status_code, resp.text if resp.status_code != 200 else "")
+    if outcome == "ok":
+        return "ok", parse_daily_index(resp.text)
+    return ("missing" if outcome == "absent" else "error"), set()
 
 
 def fetch_facts_and_subs(cik: int, cfg):
@@ -949,15 +961,21 @@ def run(mode: str, cfg, client, budget_minutes: float, limit: int = 0, dry_run: 
     profiles = {p["ticker"]: p for p in old_profiles}
 
     changed: set = set()
+    index_errors: list = []
     pointer = state.get("last_index_date")
     if mode == "update":
         results = {}
         for day in index_days_to_fetch(pointer, today):
-            ciks = fetch_daily_index(day, cfg)
-            results[day.isoformat()] = "ok" if ciks is not None else "missing"
-            changed |= ciks or set()
+            outcome, ciks = fetch_daily_index(day, cfg)
+            results[day.isoformat()] = outcome
+            changed |= ciks
+            if outcome == "error":
+                index_errors.append(day.isoformat())
         pointer = advance_pointer(results, today) or pointer
         print(f"📑 daily-index {len(results)}日分 → 新しい提出のあった会社 {len(changed)} 社")
+        if index_errors:
+            print(f"⚠️ us_company_facts: SEC の日次の提出一覧を取れなかった日 {', '.join(index_errors)}"
+                  f"（遮断・通信失敗。User-Agent とアクセス頻度を確認。この日から次回に取り直す）")
 
     queue = select_queue(universe, profiles, changed, today, mode)
     if limit:
@@ -1054,7 +1072,7 @@ def run(mode: str, cfg, client, budget_minutes: float, limit: int = 0, dry_run: 
         _write_json(state_path, state)
     cov = coverage(saved["profiles"], saved["annual"], len(universe))
     return {"mode": mode, "queue": len(queue), **stats, "aborted": aborted, "coverage": cov,
-            "elapsed_sec": int(time.monotonic() - t0)}
+            "index_errors": index_errors, "elapsed_sec": int(time.monotonic() - t0)}
 
 
 def _notify(cfg, subject: str, body: str) -> None:
@@ -1077,6 +1095,8 @@ def judge(info: dict) -> tuple:
         return "error", f"{info['attempted']}社試して全滅（error={info['error']}）"
     if info["aborted"] and info["error"]:
         return "warn", info["aborted"]
+    if info.get("index_errors"):
+        return "warn", f"日次の提出一覧を取れなかった日 {', '.join(info['index_errors'])}"
     note = f"ok={info['ok']} no_facts={info['no_facts']} error={info['error']}"
     if info["aborted"]:
         note += f" / {info['aborted']}"

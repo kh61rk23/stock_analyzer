@@ -120,6 +120,21 @@ def test_get_403_returns_none_without_retry(monkeypatch, no_sleep, capsys):
     assert "403" in out
 
 
+def test_get_pass_403_returns_response_quietly(monkeypatch, no_sleep, capsys):
+    calls = []
+
+    def _fake_get(url, headers=None, timeout=None):
+        calls.append(url)
+        return _FakeResponse(403)
+
+    monkeypatch.setattr(sec_client.requests, "get", _fake_get)
+    result = sec_client.get("https://www.sec.gov/Archives/x.idx", max_retries=3, pass_403=True)
+
+    assert result is not None and result.status_code == 403
+    assert len(calls) == 1   # リトライしない
+    assert "403" not in capsys.readouterr().out   # 読み分けは呼び出し側。休業日で警告を出さない
+
+
 def test_get_429_retries_then_succeeds(monkeypatch, no_sleep):
     responses = [_FakeResponse(429), _FakeResponse(200, {"ok": True})]
 
