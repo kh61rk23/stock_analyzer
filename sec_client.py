@@ -132,6 +132,7 @@ def get(
     accept: str = "application/json",
     timeout: Optional[int] = None,
     max_retries: int = 3,
+    pass_403: bool = False,
 ) -> Optional["requests.Response"]:
     """SEC EDGAR へ GET リクエストを送る単一窓口。
 
@@ -140,6 +141,8 @@ def get(
       us_stock_screener.py の _fetch_one と同じ待ち時間の考え方）。
     - 403: リトライせず即 None を返し、警告を print する
       （SEC の 403 は User-Agent 拒否であり、再試行しても成功しない）。
+      pass_403=True なら警告を出さずに 403 の応答をそのまま返す。SEC は存在しない
+      ファイル（休業日の日次索引など）にも 403 を返すので、呼び出し側が本文で読み分けるため。
     - その他の例外: max_retries まで再試行（us_stock_screener.py の
       _fetch_one と同じ固定2秒待ち）し、最終的に None。
     """
@@ -159,6 +162,8 @@ def get(
             return None
 
         if resp.status_code == 403:
+            if pass_403:
+                return resp
             print(f"  ⚠️  sec_client: 403 Forbidden ({url}) — "
                   f"SECがUser-Agentを拒否した可能性。リトライしません。")
             return None
