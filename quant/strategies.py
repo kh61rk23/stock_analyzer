@@ -181,6 +181,75 @@ def _reversal_weights(data: MarketData, symbols: list, k: int, hold: int, cfg, w
 
 
 # ---------- 重みの系統 ----------
+# 長く持つ型の系統で使う銘柄の組（QUANT_UNIVERSE の index・commodity にある symbol。価格の無いものは外れる）
+_EQUITY = ("1321.T", "1306.T", "SPY", "QQQ", "EFA", "EEM")
+_BONDS = ("TLT", "IEF")
+_REAL = ("GLD", "DBC")
+_SAFE = "IEF"
+
+
+def _present(data: MarketData, symbols, family_id: str) -> list:
+    syms = [s for s in symbols if s in data.close.columns]
+    if not syms:
+        raise ValueError(f"{family_id}: 使う銘柄の価格が data に無い（{', '.join(symbols)}）")
+    return syms
+
+
+def _risk_parity_weights(data: MarketData, monthly: bool, trend: bool, cfg) -> pd.DataFrame:
+    """株・債券・実物（金と商品）の3つの組に、組の変動の逆数で配る（危険量の均等）。組の中は銘柄の 1/σ。Σ|w|=1。
+
+    trend=True は、終値が 200 日移動平均を下回る銘柄を外す（外した分は配り直さず、残りを Σ|w|=1 に戻す）。
+    組の変動は、組の銘柄の収益の単純平均の、当日までの QUANT_VOL_LOOKBACK 日の標準偏差。
+    """
+    lookback = int(S.get(cfg, "QUANT_VOL_LOOKBACK"))
+    parts = []
+    for group in (_EQUITY, _BONDS, _REAL):
+        syms = [s for s in group if s in data.close.columns]
+        if not syms:
+            continue
+        inv = _eligible_inv_vol(data, syms, cfg)
+        if trend:
+            close = data.close[syms]
+            inv = inv.where(close > close.rolling(200, min_periods=200).mean())
+        inside = inv.div(inv.sum(axis=1).replace(0.0, np.nan), axis=0)
+        basket = data.returns[syms].where(inv.notna()).mean(axis=1)
+        gvol = basket.rolling(lookback, min_periods=max(2, lookback // 2)).std()
+        parts.append(inside.mul(1.0 / gvol.where(gvol > 0), axis=0))
+    if not parts:
+        raise ValueError("rp_core: 株・債券・実物のどの価格も data に無い")
+    w = _normalize_gross(pd.concat(parts, axis=1).fillna(0.0))
+    return _hold_monthly(w) if monthly else w
+
+
+def _vol_managed_weights(data: MarketData, symbols: list, fast: int, cfg) -> pd.DataFrame:
+    """株価指数を常に買い持ちし、直近の変動が長い目の変動より大きいときに量を減らす（小さいときは増やす・上限2倍）。
+
+    量＝1/σ ×（過去 252 日の変動 ÷ 過去 fast 日の変動）。変動が上がった直後は成績が悪いことが多い、という性質を使う。
+    """
+    r = data.returns[symbols]
+    inv = _eligible_inv_vol(data, symbols, cfg)
+    slow = r.rolling(252, min_periods=126).std()
+    quick = r.rolling(int(fast), min_periods=max(2, int(fast) // 2)).std()
+    tilt = (slow / quick.where(quick > 0)).clip(upper=2.0)
+    return _normalize_gross((inv * tilt).fillna(0.0))
+
+
+def _dual_momentum_weights(data: MarketData, symbols: list, L: int, k: int, cfg) -> pd.DataFrame:
+    """過去 L 日の騰落が上位 k 本の株価指数を等分で買う。その騰落が 0 以下の枠は中期国債（IEF）に置く。月末に判定。"""
+    close = data.close[symbols]
+    ok = _eligible_inv_vol(data, symbols, cfg).notna()
+    score = _past_return(close, int(L)).where(ok)
+    rank = score.rank(axis=1, ascending=False, method="first")
+    pick = (rank <= int(k)) & score.notna()
+    risk_on = (pick & (score > 0)).astype(float) / float(k)
+    w = risk_on.copy()
+    if _SAFE in data.close.columns:
+        safe_ok = _eligible_inv_vol(data, [_SAFE], cfg)[_SAFE].notna()
+        enough = score.notna().sum(axis=1) >= int(k)                 # 判定できる日だけ（序盤に国債だけを持たない）
+        w[_SAFE] = ((1.0 - risk_on.sum(axis=1)).clip(lower=0.0)).where(safe_ok & enough, 0.0)
+    return _hold_monthly(w.fillna(0.0))
+
+
 class _WeightFamily:
     """重みの DataFrame で表す系統。raw_weights（純関数）→ vol_target → apply_band を final_weights にまとめる。"""
 
@@ -275,6 +344,16 @@ def _build_weight_families() -> list:
         return _sector_mom_weights(data, _symbols(data, "us_margin", "usm_sector_mom"), p["L"], p["skip"],
                                    p["k"], False, cfg)
 
+    def rp_raw(data, p, cfg):
+        return _risk_parity_weights(data, p["monthly"], p["trend"], cfg)
+
+    def volm_raw(data, p, cfg):
+        syms = _present(data, ("SPY", "QQQ") if p["universe"] == "us" else ("1321.T", "1306.T", "SPY", "QQQ"), "vol_managed")
+        return _vol_managed_weights(data, syms, p["fast"], cfg)
+
+    def dual_raw(data, p, cfg):
+        return _dual_momentum_weights(data, _present(data, ("SPY", "EFA", "EEM", "1306.T"), "dual_mom"), p["L"], p["k"], cfg)
+
     def mom_note(p, w):
         skip = f"（直近{p['skip']}日を除く）" if p.get("skip") else ""
         return f"過去{p['L']}日{skip}の値動きが{'上向き' if w > 0 else '下向き'}なので{_side(w)}"
@@ -310,6 +389,16 @@ def _build_weight_families() -> list:
                       [{"k": k, "hold": h} for k in (3, 5) for h in (5, 10)], rev_raw,
                       lambda p, w: f"直近5日の騰落が{'下位' if w > 0 else '上位'}なので反動を見込んで{_side(w)}"),
         _WeightFamily("usm_sector_mom", "us_margin", "信用取引：米国の業種の強弱", grid_usm, usm_raw, sector_note),
+        _WeightFamily("rp_core", "index", "株・債券・金・商品の危険量の均等",
+                      [{"monthly": m, "trend": t} for m in (False, True) for t in (False, True)], rp_raw,
+                      lambda p, w: "株・債券・実物の3つの組に、変動の小さい組ほど多く配る"
+                                   + ("（200日移動平均を下回る銘柄は外す）" if p["trend"] else "")),
+        _WeightFamily("vol_managed", "index", "株価指数の買い持ち（変動が上がったら減らす）",
+                      [{"fast": f, "universe": u} for f in (20, 60) for u in ("us", "all")], volm_raw,
+                      lambda p, w: f"買い持ち。直近{p['fast']}日の変動が長い目の変動より大きいほど量を減らす"),
+        _WeightFamily("dual_mom", "index", "株価指数の強いものを買い、弱い時期は国債へ",
+                      [{"L": L, "k": k} for L in (126, 252) for k in (1, 2)], dual_raw,
+                      lambda p, w: f"過去{p['L']}日の騰落が上位{p['k']}本（0以下の枠は中期国債）"),
     ]
 
 
