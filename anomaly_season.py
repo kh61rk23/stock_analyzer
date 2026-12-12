@@ -416,6 +416,17 @@ def format_anomaly_calendar(result: dict, sector_names: dict) -> str:
 def _cache_path(cfg) -> Path:
     return Path(getattr(cfg, "DATA_DIR", "stock_data/data")) / CACHE_FILENAME
 
+def cache_is_usable(data: dict, now: datetime, cached_at: datetime) -> bool:
+    """キャッシュを使ってよいか。期限内で、かつ作った月が今の月と同じときだけ使う。
+
+    キャッシュは月ごとの補正（adjustments）と current_month を丸ごと持つ。7日の期限だけで判定すると、
+    月末に作ったキャッシュが翌月の最初の週まで残り、前月の季節補正が業種スコアに足され続ける。
+    """
+    if now - cached_at >= timedelta(hours=CACHE_HOURS):
+        return False
+    return data.get("current_month") == now.month
+
+
 def _load_cache(cfg) -> Optional[dict]:
     try:
         p = _cache_path(cfg)
@@ -423,8 +434,9 @@ def _load_cache(cfg) -> Optional[dict]:
             return None
         data = json.loads(p.read_text(encoding="utf-8"))
         cached_at = datetime.fromisoformat(data.get("cached_at", "2000-01-01"))
-        if datetime.now() - cached_at < timedelta(hours=CACHE_HOURS):
-            return data
+        if not cache_is_usable(data, datetime.now(), cached_at):
+            return None
+        return data
     except Exception:
         pass
     return None

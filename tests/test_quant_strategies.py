@@ -70,7 +70,7 @@ def test_family_ids_unique_and_expected():
     for must in ("fx_tsmom", "fx_carry", "cmd_tsmom", "idx_trend", "multi_tsmom", "jpm_sector_mom",
                  "jpm_reversal", "usm_sector_mom", "opt_csp_SPY", "opt_pcs_QQQ", "opt_cc_1321_T"):
         assert must in ids
-    assert len(ids) == 8 + 3 * 3
+    assert len(ids) == 11 + 3 * 3
 
 
 def test_all_isinstance_family():
@@ -374,3 +374,86 @@ def test_no_lookahead_weights_before_change_are_identical(fam):
         w2 = fam.run(d2, params, CFG).weights
         # run().weights は 1 日ずらした後。行 t+1 の重みは日 t の重みで、日 t までの情報しか使えない
         pd.testing.assert_frame_equal(w1.iloc[: t + 2], w2.iloc[: t + 2], check_exact=False, atol=1e-12)
+
+
+# ── 長く持つ型の系統（リスクパリティ・変動で量を調整・デュアルモメンタム） ──
+
+def _long_data(n=900, seed=0):
+    """株・債券・実物の価格を乱数で作った MarketData（銘柄は設定の index と commodity にあるもの）。"""
+    from quant import strategies as ST
+    idx = pd.bdate_range("2015-01-01", periods=n)
+    rng = np.random.default_rng(seed)
+    syms = list(ST._EQUITY + ST._BONDS + ST._REAL)
+    vol = {s: (0.012 if s in ST._EQUITY else 0.004 if s in ST._BONDS else 0.008) for s in syms}
+    ret = pd.DataFrame({s: rng.normal(0.0003, vol[s], n) for s in syms}, index=idx)
+    insts = {k: v for k, v in instruments.load(CFG).items() if k in syms}
+    return MarketData(close=100 * (1 + ret).cumprod(), returns=ret,
+                      rates=pd.DataFrame({"USD": 0.0, "JPY": 0.0}, index=idx), instruments=insts,
+                      quality={"rates_source": "bis"})
+
+
+def test_risk_parity_gives_low_vol_group_more_weight_and_sums_to_one():
+    from quant import strategies as ST
+    cfg = SimpleNamespace(QUANT_MIN_HISTORY_DAYS=100)
+    w = ST._risk_parity_weights(_long_data(), False, False, cfg).iloc[-1]
+    assert w.sum() == pytest.approx(1.0) and (w >= 0).all()
+    bonds, equity = w[list(ST._BONDS)].sum(), w[list(ST._EQUITY)].sum()
+    assert bonds > equity                      # 変動の小さい組（債券）に多く配る
+    assert w[list(ST._REAL)].sum() > 0
+
+
+def test_risk_parity_trend_filter_drops_falling_member():
+    from quant import strategies as ST
+    cfg = SimpleNamespace(QUANT_MIN_HISTORY_DAYS=100)
+    d = _long_data()
+    d.close["GLD"] = np.linspace(200, 50, len(d.close))           # 下がり続ける＝200日移動平均の下
+    d.returns["GLD"] = d.close["GLD"].pct_change()
+    w = ST._risk_parity_weights(d, False, True, cfg).iloc[-1]
+    assert w["GLD"] == 0.0 and w.sum() == pytest.approx(1.0)
+
+
+def test_vol_managed_cuts_size_after_volatility_jump():
+    from quant import strategies as ST
+    cfg = SimpleNamespace(QUANT_MIN_HISTORY_DAYS=100)
+    d = _long_data()
+    d.returns.loc[d.returns.index[-20:], "SPY"] *= 6.0           # SPY だけ直近の変動が跳ねた
+    w = ST._vol_managed_weights(d, ["SPY", "QQQ"], 20, cfg).iloc[-1]
+    assert w.sum() == pytest.approx(1.0) and w["SPY"] < 0.15 < w["QQQ"]
+
+
+def test_dual_momentum_moves_to_bond_when_winner_is_negative():
+    from quant import strategies as ST
+    cfg = SimpleNamespace(QUANT_MIN_HISTORY_DAYS=100)
+    d = _long_data()
+    for s in ("SPY", "EFA", "EEM", "1306.T"):                     # 株は全部下がり続ける
+        d.close[s] = np.linspace(200, 100, len(d.close))
+    w = ST._dual_momentum_weights(d, ["SPY", "EFA", "EEM", "1306.T"], 126, 1, cfg)
+    last = w.iloc[-1]
+    assert last["IEF"] == pytest.approx(1.0) and last.drop("IEF").abs().sum() == 0.0
+    d.close["EFA"] = np.linspace(100, 300, len(d.close))          # EFA だけ上がる → EFA を買う
+    last = ST._dual_momentum_weights(d, ["SPY", "EFA", "EEM", "1306.T"], 126, 1, cfg).iloc[-1]
+    assert last["EFA"] == pytest.approx(1.0) and last["IEF"] == 0.0
+
+
+@pytest.mark.parametrize("name", ["rp", "volm", "dual"])
+def test_long_only_families_do_not_look_ahead(name):
+    """ある日より後の価格を変えても、その日までの重みは変わらない。"""
+    from quant import strategies as ST
+    cfg = SimpleNamespace(QUANT_MIN_HISTORY_DAYS=100)
+
+    def weights(d):
+        if name == "rp":
+            return ST._risk_parity_weights(d, True, True, cfg)
+        if name == "volm":
+            return ST._vol_managed_weights(d, ["1321.T", "1306.T", "SPY", "QQQ"], 20, cfg)
+        return ST._dual_momentum_weights(d, ["SPY", "EFA", "EEM", "1306.T"], 126, 2, cfg)
+
+    d = _long_data()
+    cut = 700
+    # 月末の判定は「その月の最後の営業日か」を index から決めるので、index は変えずに値だけ変える
+    d2 = _long_data()
+    d2.returns.iloc[cut + 1:] = d2.returns.iloc[cut + 1:] * -3.0 + 0.01
+    d2.close.iloc[cut + 1:] = (d2.close.iloc[cut].to_numpy() * (1 + d2.returns.iloc[cut + 1:]).cumprod()).to_numpy()
+    a, b = weights(d), weights(d2)
+    pd.testing.assert_frame_equal(a.iloc[:cut + 1], b.iloc[:cut + 1])
+    assert not a.iloc[cut + 60:].equals(b.iloc[cut + 60:])       # 変えた後は実際に重みが変わる（検査が空振りでない）

@@ -4754,7 +4754,8 @@ SR_CACHE_HOURS:          int   = 24
 # ── technical_scorer.py（テクニカルスコア）───────────────────
 TS_RSI_PERIOD:           int   = 14
 TS_BB_PERIOD:            int   = 20     # ボリンジャーバンド期間
-TS_CACHE_HOURS:          int   = 24
+TS_CACHE_HOURS:          int   = 96     # 採点を使ってよい時間（土日・祝日をまたいでも前の営業日の採点を使う）
+TS_REFRESH_HOURS:        int   = 20     # これより古い採点は日次で取り直す
 # 総合スコアの合成ウェイト（合計 1.00）
 TS_WEIGHT_SECTOR:        float = 0.35
 TS_WEIGHT_VALUE:         float = 0.25
@@ -5959,7 +5960,9 @@ QUANT_ENSEMBLES: dict = {'ens_all': {'label': '全戦略の組み合わせ', 'me
  'ens_trend': {'label': '順張りの組み合わせ（FX・コモディティ・指数）', 'members': ('fx_tsmom', 'cmd_tsmom', 'idx_trend', 'multi_tsmom')},
  'ens_premium': {'label': 'オプションの売りの組み合わせ', 'members': ('opt_*',)},
  'ens_margin': {'label': '信用取引の組み合わせ（日本・米国）', 'members': ('jpm_*', 'usm_*')},
- 'ens_fx': {'label': 'FX の組み合わせ（順張り・金利差）', 'members': ('fx_*',)}}
+ 'ens_fx': {'label': 'FX の組み合わせ（順張り・金利差）', 'members': ('fx_*',)},
+ 'ens_macro': {'label': 'FX・コモディティ・指数の組み合わせ（オプションと信用取引を除く）',
+               'members': ('fx_*', 'cmd_*', 'idx_*', 'multi_*', 'rp_*', 'vol_*', 'dual_*')}}
 QUANT_ENSEMBLE_VOL_LOOKBACK: int = 126
 QUANT_ENSEMBLE_MIN_MEMBERS: int = 2
 QUANT_GATE_MIN_OOS_DAYS: int = 750

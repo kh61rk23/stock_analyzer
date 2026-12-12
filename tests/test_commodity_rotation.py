@@ -92,3 +92,22 @@ class TestOrderTickets:
         tickets = build_order_tickets({"X.T": 5.0}, 10_000_000,
                                       {"X.T": 0}, "2026-07-10")
         assert tickets == []
+
+
+class TestMissingPrices:
+    def test_nan_rows_are_skipped_not_propagated(self):
+        """yfinance が欠けた日を NaN で返しても、モメンタムは NaN にならない。"""
+        closes = [100.0] * 300
+        closes[-1] = 120.0
+        noisy = closes[:150] + [float("nan")] * 5 + closes[150:] + [float("nan")]
+        m = calc_12_1_momentum(noisy)
+        assert m is not None and m == m           # NaN でない
+        assert m == calc_12_1_momentum(closes)
+
+    def test_positive_momentum_after_nan_is_allocated(self):
+        closes = [100.0] * 300
+        closes[-1] = 130.0
+        closes[-22] = 125.0
+        m = calc_12_1_momentum(closes + [float("nan")])
+        plan = select_allocations({"1671.T": m}, "A", UNIVERSE, REGIME_ALLOW)
+        assert plan["allocations"] == {"1671.T": 10.0}

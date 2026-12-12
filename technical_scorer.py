@@ -26,7 +26,8 @@ MA_SHORT     = 50; MA_LONG   = 200
 HISTORY_PERIOD = "2y"
 FETCH_DELAY  = 0.25
 CACHE_FILENAME = "technical_scorer_cache.json"
-CACHE_HOURS  = 24
+CACHE_HOURS  = 96   # 採点を使ってよい時間。土日・祝日をまたいでも前の営業日の採点をスクリーナーが使えるように長めにとる
+REFRESH_HOURS = 20  # これより古い採点は run_technical_scorer で取り直す（毎日の実行で1日1回は新しくなる）
 
 WEIGHT_SECTOR    = 0.35
 WEIGHT_VALUE     = 0.25
@@ -45,6 +46,7 @@ _CFG_CONST_MAP = {
     "TS_RSI_PERIOD": "RSI_PERIOD",
     "TS_BB_PERIOD": "BB_PERIOD",
     "TS_CACHE_HOURS": "CACHE_HOURS",
+    "TS_REFRESH_HOURS": "REFRESH_HOURS",
     "TS_WEIGHT_SECTOR": "WEIGHT_SECTOR",
     "TS_WEIGHT_VALUE": "WEIGHT_VALUE",
     "TS_WEIGHT_QUALITY": "WEIGHT_QUALITY",
@@ -332,6 +334,27 @@ def _fetch_ohlc(ticker: str) -> Optional[dict]:
 def _cache_path(cfg) -> Path:
     return Path(getattr(cfg, "DATA_DIR", "stock_data/data")) / CACHE_FILENAME
 
+def _entry_time(rec: dict, file_cached_at: datetime) -> datetime:
+    """採点した時刻。銘柄ごとの scored_at が無い古い形式はファイルの cached_at で代える。"""
+    try:
+        return datetime.fromisoformat(str(rec.get("scored_at")))
+    except (TypeError, ValueError):
+        return file_cached_at
+
+
+def fresh_entries(results: dict, file_cached_at: datetime, now: datetime, max_hours: float) -> dict:
+    """採点から max_hours 未満の銘柄だけを返す。
+
+    期限は銘柄ごとに見る。ファイル全体の時刻で見ると、保存のたびに時刻が今に書き換わるため、
+    毎日実行される限り古い銘柄の採点が取り直されずに残り続ける。
+    """
+    out = {}
+    for t, rec in (results or {}).items():
+        if isinstance(rec, dict) and now - _entry_time(rec, file_cached_at) < timedelta(hours=max_hours):
+            out[t] = rec
+    return out
+
+
 def _load_cache(cfg) -> dict:
     try:
         p = _cache_path(cfg)
@@ -339,8 +362,7 @@ def _load_cache(cfg) -> dict:
             return {}
         data = json.loads(p.read_text(encoding="utf-8"))
         cached_at = datetime.fromisoformat(data.get("cached_at", "2000-01-01"))
-        if datetime.now() - cached_at < timedelta(hours=CACHE_HOURS):
-            return data.get("results", {})
+        return fresh_entries(data.get("results", {}), cached_at, datetime.now(), CACHE_HOURS)
     except Exception:
         pass
     return {}
@@ -371,7 +393,10 @@ def run_technical_scorer(cfg, tickers: list) -> dict:
     sync_module_constants(globals(), cfg, _CFG_CONST_MAP)
     print(f"\n  📈 テクニカルスコア計算中（{len(tickers)}銘柄）...")
     cached   = _load_cache(cfg)
-    to_fetch = [t for t in tickers if t not in cached]
+    now      = datetime.now()
+    # scored_at の無い古い形式は採点時刻が分からないので取り直す（file_cached_at に十分古い時刻を渡す）
+    recent   = fresh_entries(cached, datetime(2000, 1, 1), now, REFRESH_HOURS)
+    to_fetch = [t for t in tickers if t not in recent]
     results  = dict(cached)
 
     for i, ticker in enumerate(to_fetch, 1):
@@ -381,6 +406,7 @@ def run_technical_scorer(cfg, tickers: list) -> dict:
                 ohlc["closes_d"], ohlc["closes_w"],
                 ohlc["highs_d"],  ohlc["lows_d"])
             tech["ticker"] = ticker
+            tech["scored_at"] = datetime.now().isoformat(timespec="seconds")
             results[ticker] = tech
             if abs(tech["score"] - 50) > 15:
                 print(f"      {ticker}: score={tech['score']:.0f} {tech['label']}")
