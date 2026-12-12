@@ -4754,7 +4754,8 @@ SR_CACHE_HOURS:          int   = 24
 # ── technical_scorer.py（テクニカルスコア）───────────────────
 TS_RSI_PERIOD:           int   = 14
 TS_BB_PERIOD:            int   = 20     # ボリンジャーバンド期間
-TS_CACHE_HOURS:          int   = 24
+TS_CACHE_HOURS:          int   = 96     # 採点を使ってよい時間（土日・祝日をまたいでも前の営業日の採点を使う）
+TS_REFRESH_HOURS:        int   = 20     # これより古い採点は日次で取り直す
 # 総合スコアの合成ウェイト（合計 1.00）
 TS_WEIGHT_SECTOR:        float = 0.35
 TS_WEIGHT_VALUE:         float = 0.25
