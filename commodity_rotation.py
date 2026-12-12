@@ -31,7 +31,10 @@ def calc_12_1_momentum(closes: list, long_lb: int = 252,
     """
     12-1モメンタム = (P_t / P_{t-252} − 1) − (P_t / P_{t-21} − 1)。
     データ不足は None。
+    欠けた日（None・NaN）は除いてから数える。yfinance は休場日や当日の未確定分を NaN で返すことがあり、
+    そのまま使うと結果が NaN になって「正のモメンタム」の判定（> 0）を必ず外れ、配分が常に現金になる。
     """
+    closes = [c for c in closes if c is not None and c == c]
     n = len(closes)
     if n <= long_lb or closes[-1] is None:
         return None
@@ -118,7 +121,7 @@ def _fetch_closes(ticker: str, days: int = 440) -> list:
         import yf_cache as yf
         h = yf.Ticker(ticker).history(period=f"{days}d", auto_adjust=True)
         if h is not None and len(h) > 0:
-            return [float(c) for c in h["Close"].tolist()]
+            return [float(c) for c in h["Close"].tolist() if c == c]   # NaN（c != c）は落とす
     except Exception:
         pass
     return []
@@ -160,6 +163,7 @@ def run_commodity_rotation(cfg, results: dict = None,
         closes = (closes_by_ticker or {}).get(ticker)
         if closes is None:
             closes = _fetch_closes(ticker, _history_days(long_lb))
+        closes = [c for c in (closes or []) if c is not None and c == c]
         if closes:
             prices[ticker] = closes[-1]
             momentum[ticker] = calc_12_1_momentum(closes, long_lb, short_lb)

@@ -154,16 +154,34 @@ def _extract_macro_score(sector_results: dict, code: str) -> Optional[float]:
 
 
 def _extract_technical_score(results: dict, code: str) -> Optional[float]:
-    """C: technical_scorer キャッシュ → 業種代表銘柄のテクニカルスコア平均。"""
-    # sector_resultsにtechnical調整が入っていれば直接使う
+    """C: 業種のテクニカルスコア。
+
+    1. sectors[code] に technical_score があればそれを使う。
+    2. スクリーナー通過銘柄のうちその業種のもの（technical_scorer の採点、無ければ候補の technical_score）の平均。
+    3. 2 が無い業種だけ、業種の代表銘柄（固定表）に technical_scorer の採点があれば平均。
+    technical_scorer はスクリーナー通過銘柄しか採点しないので、固定表だけを見るとほぼ全業種が None になり、
+    この重み（15%）が業種のシグナルに全く効かない。
+    """
     sector_data = results.get("sectors", {}).get(code, {})
     if isinstance(sector_data, dict) and sector_data.get("technical_score"):
         return float(sector_data["technical_score"])
-    # screenerキャッシュから業種代表銘柄のスコアを平均
-    ts_results = results.get("technical_scorer", {}).get("results", {})
+    ts_results = (results.get("technical_scorer") or {}).get("results", {}) or {}
+    screener = results.get("screener") or {}
+    passed = screener.get("passed", screener.get("candidates", [])) or []
+    scores = []
+    for c in passed:
+        if not isinstance(c, dict) or str(c.get("sector_code", "")) != str(code):
+            continue
+        rec = ts_results.get(c.get("ticker")) or {}
+        val = rec.get("score") if isinstance(rec, dict) else None
+        if val is None:
+            val = c.get("technical_score")
+        if val is not None:
+            scores.append(float(val))
+    if scores:
+        return round(sum(scores) / len(scores), 1)
     if not ts_results:
         return None
-    # JP_US_BRIDGE に載っている業種代表ティッカーを参照
     sector_tickers_map = {
         "1016": ["6758.T","6501.T"], "1017": ["7203.T","7267.T"],
         "1028": ["8306.T","8316.T"], "1008": ["4502.T","4523.T"],
@@ -171,8 +189,8 @@ def _extract_technical_score(results: dict, code: str) -> Optional[float]:
         "1020": ["9501.T","9502.T"], "1032": ["8801.T","8802.T"],
     }
     tickers = sector_tickers_map.get(code, [])
-    scores  = [ts_results[t]["score"] for t in tickers if ts_results.get(t, {}).get("score")]
-    return round(sum(scores)/len(scores), 1) if scores else None
+    vals = [ts_results[t]["score"] for t in tickers if ts_results.get(t, {}).get("score")]
+    return round(sum(vals)/len(vals), 1) if vals else None
 
 
 # 週次モジュールの成果を日次から読むための共通フォールバック。
@@ -1369,13 +1387,38 @@ def format_aggregator_report(result: dict, sector_names: dict) -> str:
     except Exception:
         pass
 
-    lines += [
-        "> ⚙️ スコアはセクター(30%)/マクロ(18%)/テクニカル(15%)/市場幅(10%)/",
-        "> オプション(8%)/先行シグナル(7%)/アノマリー(6%)/ETF(3%)/債券(3%) の加重平均",
-        "> rule_optimizer.py が月次で重みを自動調整します。",
-    ]
+    lines += format_weights_footer(result.get("weights_used") or DEFAULT_WEIGHTS)
 
     return "\n".join(lines)
+
+
+# 重みの注記に出す日本語名。ここに無いカテゴリはキー名のまま出す
+WEIGHT_LABELS_JA = {
+    "sector_score": "セクター", "macro_signals": "マクロ", "technical_score": "テクニカル",
+    "market_breadth": "市場幅", "options_sentiment": "オプション", "anomaly_season": "アノマリー",
+    "us_lead_signal": "米国先行", "etf_heat": "ETF", "yield_curve": "債券",
+    "pearl_signal": "光る原石", "independence_signal": "市場独立性", "politician_signal": "議員取引",
+    "institutional_signal": "機関投資家", "geo_signal": "地政学", "taxonomy_signal": "技術分類",
+}
+
+
+def format_weights_footer(weights: dict, top_n: int = 9) -> list:
+    """週次レポートの重みの注記。実際に使った重み（weights_used）から作る。
+
+    文言に固定の重みを書くと、重みを変えたときにレポートだけ古い値を言い続けるので、必ず実値から組み立てる。
+    上位 top_n 個を名前付きで出し、残りは「その他」にまとめる。
+    """
+    items = sorted(((k, float(v)) for k, v in (weights or {}).items() if v), key=lambda kv: -kv[1])
+    if not items:
+        return []
+    head = [f"{WEIGHT_LABELS_JA.get(k, k)}({v * 100:.0f}%)" for k, v in items[:top_n]]
+    rest = items[top_n:]
+    if rest:
+        head.append(f"その他{len(rest)}種({sum(v for _, v in rest) * 100:.0f}%)")
+    return [
+        "> ⚙️ スコアは " + "/".join(head) + " の加重平均",
+        "> 重みは rule_optimizer.py が月次で調整します（表示は今回の計算で使った値）。",
+    ]
 
 def calc_total_signal_score(results: dict, cfg) -> dict:
     """
