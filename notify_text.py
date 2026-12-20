@@ -222,10 +222,18 @@ def fmt_sec_filings(mark: str, tag: str, rest: str) -> list[Line]:
     out: list[Line] = [("✅" if not errors else "⚠️",
                         f"提出一覧を{_n(d, 'days'):,}日分確認" + (f"（{rng}）" if rng else "") +
                         f"。提出書類 {_n(d, 'filings'):,}件・8-K の項目 {_n(d, 'items'):,}件・13D/13G {_n(d, 'dg_rows'):,}行を BQ に入れた。"
-                        "土日・祝日は一覧が無いので「提出0件の日」として済みにしている。")]
+                        "土日・米国の祝日は一覧が無いので「提出0件の日」として済みにしている。")]
     if d.get("budget_out") and d.get("oldest"):
         out.append(("⏩", f"時間の予算で区切った。遡りは {d['oldest']} まで済み。次：続きは次の回。"))
-    if errors:
+    missing = list(d.get("missing_days") or [])
+    if missing:
+        out.append(("⚠️", f"営業日なのに SEC の日次の一覧（master・company とも）が無い日：{', '.join(missing)}。"
+                          "影響：その日の提出が BQ に入っていない。次：済みにしていないので、直近5日のうちは次の回に取り直す。"
+                          "続くなら SEC の一覧の置き場が変わっていないか確かめる。"))
+    alt = list(d.get("company_index_days") or [])
+    if alt:
+        out.append(("↩️", f"master の一覧が無い日を company の一覧で代わりに読んだ：{', '.join(alt)}。"))
+    if errors > len(missing):
         out.append(("⚠️", f"取れなかった日・書類が{errors}件（SEC の遮断や回数制限など）。影響：その日の提出情報が BQ に入っていない。"
                           "次：記録していないので、次の回に同じ日からやり直す。放っておいてよい。"))
     return out

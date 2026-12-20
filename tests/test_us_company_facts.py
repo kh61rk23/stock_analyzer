@@ -223,6 +223,22 @@ def test_fetch_daily_index_reads_403_as_holiday_or_block(monkeypatch):
     assert u.fetch_daily_index(date(2026, 10, 8), None) == ("ok", {320193, 789019})
 
 
+def test_fetch_daily_index_weekday_without_master_reads_company_index(monkeypatch):
+    # 祝日でない平日に master.idx が 403 なら company.idx を読む。両方無ければ休業日扱いにせず error（済みにしない）
+    tue = date(2026, 12, 8)
+    company = ("Company Name".ljust(62) + "Form Type".ljust(12) + "CIK".ljust(12) + "Date Filed".ljust(12) + "File Name\n"
+               + "-" * 141 + "\n"
+               + "APPLE INC".ljust(62) + "10-Q".ljust(12) + "320193".ljust(12) + "20261208".ljust(12)
+               + "edgar/data/320193/0000320193-26-000100.txt\n"
+               + "SOME CO".ljust(62) + "8-K".ljust(12) + "111".ljust(12) + "20261208".ljust(12)
+               + "edgar/data/111/0000000111-26-000001.txt\n")
+    denied = _Resp(403, "<Error><Code>AccessDenied</Code></Error>")
+    monkeypatch.setattr(u.sec_client, "get", lambda url, **kw: _Resp(200, company) if "/company." in url else denied)
+    assert u.fetch_daily_index(tue, None) == ("ok", {320193})
+    monkeypatch.setattr(u.sec_client, "get", lambda url, **kw: denied)
+    assert u.fetch_daily_index(tue, None) == ("error", set())
+
+
 def test_judge_warns_when_daily_index_was_blocked():
     info = {"ok": 5, "no_facts": 0, "error": 0, "attempted": 5, "aborted": "", "index_errors": ["2026-12-01"]}
     status, note = u.judge(info)

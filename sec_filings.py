@@ -9,7 +9,10 @@
 #                    報告者名・種別（IN 個人・IA 投資顧問 等）・保有株数・保有割合・議決権・処分権・事象日。
 #                    それより古い SC 13D/13G（文書形式）は一覧（sec_filings）にだけ載る
 # 【進め方】edinet_gov_docs.py と同じ。直近 SEC_FILINGS_RECENT_DAYS 日は毎回取り直し、過去は SEC_FILINGS_BACKFILL_FLOOR
-#   まで遡る。土日・祝日は一覧が無い（404）ので0件として記録する。1回の実行は時間の予算で区切り、途中の日は記録しない。
+#   まで遡る。土日・米国の祝日（連邦の休日＋SEC_EXTRA_CLOSED_DAYS）は一覧が無いので0件として記録する。
+#   営業日なのに master.idx が無い（403/404）ときは、同じ日の company.idx（固定幅）を読んで代わりにする。両方無ければ
+#   取れていない日として記録しない（済みにすると、その日の提出がずっと空のまま残る）。まだ公開前の日は黙って次の回に回す。
+#   1回の実行は時間の予算で区切り、途中の日は記録しない。
 #   進み具合は stock_data/data/sec_filings_state.json。
 #   入れる書類の種類は SEC_FILINGS_KEEP_FORMS（先頭一致）。8-K の項目・10-K/10-Q・13D/13G など読み手のある種類だけで、
 #   Form 3/4/5・424B・144 などは入れない（入れると保存量の約85%がこれらになる）。
@@ -25,7 +28,7 @@ import os
 import re
 import sys
 import time
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 DATASET, LOCATION = "us", "US"
@@ -46,8 +49,9 @@ ITEM_FORMS = ("8-K", "8-K/A")
 
 # ── 純関数 ───────────────────────────────────────────────────
 
-def index_url(day: date) -> str:
-    return f"{ARCHIVES}/daily-index/{day.year}/QTR{(day.month - 1) // 3 + 1}/master.{day:%Y%m%d}.idx"
+def index_url(day: date, kind: str = "master") -> str:
+    """日次の一覧の URL。kind は master（| 区切り）か company（固定幅・会社名順）。"""
+    return f"{ARCHIVES}/daily-index/{day.year}/QTR{(day.month - 1) // 3 + 1}/{kind}.{day:%Y%m%d}.idx"
 
 
 def keep_form(form: str, keep_forms) -> bool:
@@ -155,20 +159,112 @@ def parse_13dg(xml: str, meta: dict) -> list[dict]:
 _BLOCK_MARKS = ("threshold", "undeclared automated", "automated tool")
 
 
-def index_outcome(day: date, status: int | None, text: str = "") -> str:
-    """日次の一覧の応答の読み分け（純関数）。ok＝一覧あり／absent＝その日は一覧が無い（土日・祝日・未公開）／error＝取れていない。
+def _nth_weekday(year: int, month: int, weekday: int, n: int) -> date:
+    """その月の n 番目の weekday（n=-1 は最後）。"""
+    if n > 0:
+        d = date(year, month, 1)
+        d += timedelta(days=(weekday - d.weekday()) % 7)
+        return d + timedelta(weeks=n - 1)
+    d = date(year + (month == 12), month % 12 + 1, 1) - timedelta(days=1)
+    return d - timedelta(days=(d.weekday() - weekday) % 7)
 
-    SEC は存在しないファイルに 403 を返す（土日・祝日）が、レート超過・User-Agent 拒否も 403 で返る。後者を「一覧なし」と
-    取り違えると、取れていない日の区画を空で入れ替え、済みとして記録してしまう。平日の 403 は本文に遮断の文言があれば error。"""
+
+def us_federal_holidays(year: int) -> set[date]:
+    """EDGAR が閉まる米国の連邦の休日（純関数）。土曜の休日は前の金曜、日曜の休日は次の月曜に振り替える。
+    臨時の休業（大統領令の休日・国の服喪の日など）はここに無いので SEC_EXTRA_CLOSED_DAYS で足す。"""
+    def observed(d: date) -> date:
+        return d - timedelta(days=1) if d.weekday() == 5 else d + timedelta(days=1) if d.weekday() == 6 else d
+    fixed = [date(year, 1, 1), date(year, 6, 19), date(year, 7, 4), date(year, 11, 11), date(year, 12, 25)]
+    out = {observed(d) for d in fixed}
+    out |= {_nth_weekday(year, 1, 0, 3), _nth_weekday(year, 2, 0, 3), _nth_weekday(year, 5, 0, -1),
+            _nth_weekday(year, 9, 0, 1), _nth_weekday(year, 10, 0, 2), _nth_weekday(year, 11, 3, 4)}
+    if date(year + 1, 1, 1).weekday() == 5:   # 翌年の元日が土曜なら、その年の 12/31 が振替の休日
+        out.add(date(year, 12, 31))
+    return out
+
+
+def is_closed_day(day: date, extra_closed=()) -> bool:
+    """EDGAR が日次の一覧を作らない日か（土日・連邦の休日・臨時の休業）。"""
+    return (day.weekday() >= 5 or day in us_federal_holidays(day.year)
+            or day.isoformat() in {str(x) for x in (extra_closed or ())})
+
+
+def index_published(day: date, now: datetime | None = None) -> bool:
+    """その日の一覧が公開済みのはずの時刻か。SEC は米東部の夜に作るので、翌日 11:00 UTC（米東部の朝6〜7時）を目安にする。"""
+    now = now or datetime.now(timezone.utc)
+    return now >= datetime(day.year, day.month, day.day, 11, tzinfo=timezone.utc) + timedelta(days=1)
+
+
+def index_outcome(day: date, status: int | None, text: str = "", now: datetime | None = None,
+                  extra_closed=()) -> str:
+    """日次の一覧の応答の読み分け（純関数）。
+    ok＝一覧あり／absent＝休業日で一覧が無い／pending＝まだ公開前／missing＝営業日で公開済みのはずなのに無い／error＝取れていない。
+
+    SEC は存在しないファイルに 403（AccessDenied）を返すが、レート超過・User-Agent 拒否も 403 で返る。本文に遮断の文言が
+    あれば error。そうでない 403/404 は、休業日なら absent、公開前なら pending、それ以外は missing。
+    missing を「一覧なし」として済みにすると、取れていない営業日の区画を空で入れ替えたまま二度と取り直さない。"""
     if status == 200:
         return "ok"
-    if status == 404:
+    if status not in (403, 404):
+        return "error"
+    if status == 403 and any(m in (text or "").lower() for m in _BLOCK_MARKS):
+        return "error"
+    if is_closed_day(day, extra_closed):
         return "absent"
-    if status == 403:
-        if day.weekday() >= 5:
-            return "absent"
-        return "error" if any(m in (text or "").lower() for m in _BLOCK_MARKS) else "absent"
-    return "error"
+    return "missing" if index_published(day, now) else "pending"
+
+
+def company_to_master(text: str) -> str:
+    """company.YYYYMMDD.idx（固定幅：会社名・書類の種類・CIK・提出日・ファイル名）→ master と同じ | 区切りの本文（純関数）。
+
+    会社名は60字で切られて列がそろうが、書類の種類は列の幅（12字）より長いと（"SCHEDULE 13G/A" など）CIK の列に
+    はみ出して空白なしでくっつく。CIK はファイル名（edgar/data/<CIK>/…）から取り、行の右から提出日・CIK を外して残りを分ける。"""
+    out = ["CIK|Company Name|Form Type|Date Filed|File Name", "-" * 80]
+    fcol, started = None, False
+    for line in (text or "").splitlines():
+        if fcol is None:
+            if line.startswith("Company Name") and "Form Type" in line:
+                fcol = line.index("Form Type")
+            continue
+        if line.startswith("-----"):
+            started = True
+            continue
+        if not started:
+            continue
+        parts = line.rsplit(None, 2)
+        if len(parts) != 3 or not parts[2].startswith("edgar/data/"):
+            continue
+        rest, filed, fn = parts
+        cik = fn.split("/")[2]
+        rest = rest.rstrip()
+        if not cik.isdigit() or not rest.endswith(cik):
+            continue
+        rest = rest[: -len(cik)]
+        name, form = rest[:fcol].strip(), rest[fcol:].strip()
+        if form:
+            out.append(f"{cik}|{name}|{form}|{filed}|{fn}")
+    return "\n".join(out) + "\n"
+
+
+def read_daily_index(get, day: date, now: datetime | None = None, extra_closed=()) -> tuple[str, str | None, str]:
+    """日次の一覧を読む（get は URL → 応答 または None）。(outcome, master 形式の本文, 出どころ)。
+
+    outcome は ok／absent／pending／error。master.idx が営業日なのに無いときは company.idx を読む
+    （master.idx だけ 403 が返り、company.idx は返る日がある）。どちらも取れなければ error。"""
+    r = get(index_url(day))
+    if r is None:
+        return "error", None, "master"
+    o = index_outcome(day, r.status_code, r.text[:2000] if r.status_code != 200 else "", now, extra_closed)
+    if o == "ok":
+        return "ok", r.text, "master"
+    if o != "missing":
+        return o, None, "master"
+    c = get(index_url(day, "company"))
+    if c is not None and c.status_code == 200:
+        text = company_to_master(c.text)
+        if text.count("\n") > 2:   # 見出し2行だけ＝読めていない（形式が変わった）なら空で済みにしない
+            return "ok", text, "company"
+    return "error", None, "master"
 
 
 def too_many_misses(asked: int, missed: int) -> bool:
@@ -226,6 +322,7 @@ def run(cfg, budget_min: float | None = None, only_dates: list[date] | None = No
     gap = float(getattr(cfg, "SEC_FILINGS_MIN_INTERVAL_SEC", 0.15))
     floor = date.fromisoformat(str(getattr(cfg, "SEC_FILINGS_BACKFILL_FLOOR", "2016-01-01")))
     keep_forms = tuple(getattr(cfg, "SEC_FILINGS_KEEP_FORMS", ()) or ())
+    extra_closed = tuple(getattr(cfg, "SEC_EXTRA_CLOSED_DAYS", ()) or ())
     t0, last = time.monotonic(), 0.0
     session = requests.Session()
     session.headers.update({"User-Agent": ua, "Accept-Encoding": "gzip, deflate"})
@@ -261,30 +358,36 @@ def run(cfg, budget_min: float | None = None, only_dates: list[date] | None = No
     else:
         recent, back = dates_to_run(state, date.today(), int(getattr(cfg, "SEC_FILINGS_RECENT_DAYS", 5)), floor)
     stat = {"days": 0, "filings": 0, "items": 0, "dg_rows": 0, "errors": 0, "budget_out": False, "oldest": None,
-            "storage_gb": m["total_gb"], "this_gb": round(mine, 3), "range": None}
+            "storage_gb": m["total_gb"], "this_gb": round(mine, 3), "range": None,
+            "missing_days": [], "company_index_days": []}
     done_now: list[str] = []
     err_streak = 0
     for day in recent + back:
         if time.monotonic() - t0 > budget:
             stat["budget_out"] = True
             break
-        r = _get(index_url(day))
-        outcome = "error" if r is None else index_outcome(day, r.status_code, r.text[:2000])
+        outcome, text, src = read_daily_index(_get, day, extra_closed=extra_closed)
+        if outcome == "pending":
+            continue   # まだ公開前（直近の日）。記録せず次の回に取り直す
         if outcome == "error":
             stat["errors"] += 1
+            stat["missing_days"].append(day.isoformat())
             err_streak += 1
+            print(f"    ⚠️ {day}: 営業日なのに日次の一覧（master・company とも）が取れない。この日は記録せず次の回にやり直す")
             if err_streak >= 3:
-                print(f"    ⏹️ 一覧が3回続けて取れない（{day}・HTTP {getattr(r, 'status_code', '通信失敗')}）。SEC に止められている可能性があるので打ち切る")
+                print(f"    ⏹️ 一覧が3回続けて取れない（{day}）。SEC に止められているか一覧の置き場が変わった可能性があるので打ち切る")
                 break
             continue
         if outcome == "absent":
-            err_streak = 0   # 土日・祝日は一覧が無い（403/404）
+            err_streak = 0   # 土日・米国の祝日は一覧が無い（403/404）
             _load(client, T_FILINGS, FILING_SCHEMA, [], day)
             state["dates"][day.isoformat()] = {"filings": 0}
             done_now.append(day.isoformat())
             stat["days"] += 1
             continue
-        rows, names = parse_master(r.text, day, keep_forms)
+        if src == "company":
+            stat["company_index_days"].append(day.isoformat())
+        rows, names = parse_master(text, day, keep_forms)
         dg_rows, cut = [], False
         asked = missed = 0
         for row in rows:
