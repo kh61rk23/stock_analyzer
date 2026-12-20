@@ -63,7 +63,6 @@ import sec_client
 
 COMPANY_TICKERS_URL = "https://www.sec.gov/files/company_tickers_exchange.json"
 FACTS_URL = "https://data.sec.gov/api/xbrl/companyfacts/CIK{cik:010d}.json"
-DAILY_INDEX_URL = "https://www.sec.gov/Archives/edgar/daily-index/{y}/QTR{q}/master.{ymd}.idx"
 
 BQ_LOCATION = "US"  # us データセットの location（asia の表とは JOIN できない）
 PROFILE_TABLE = "company_profile"
@@ -730,19 +729,16 @@ def load_universe(cfg) -> dict:
 def fetch_daily_index(day: date, cfg) -> tuple[str, set]:
     """(outcome, その日の 10-K/10-Q 提出会社の CIK 集合)。
 
-    outcome は ok（一覧あり）／missing（休業日・未公開で一覧が無い）／error（遮断・通信失敗で取れていない）。
-    SEC は存在しないファイルにも 403 を返すので、403 は本文の遮断の文言で読み分ける（sec_filings と同じ判定）。
+    outcome は ok（一覧あり）／missing（休業日・まだ公開前で一覧が無い）／error（遮断・通信失敗・営業日なのに一覧が無い）。
+    読み分けと master.idx が無い日の company.idx への切り替えは sec_filings.read_daily_index と同じ。
     休業日の 403 を遮断の警告として出さないよう、sec_client には 403 をそのまま返させる。"""
-    from sec_filings import index_outcome
-    q = (day.month - 1) // 3 + 1
-    url = DAILY_INDEX_URL.format(y=day.year, q=q, ymd=day.strftime("%Y%m%d"))
-    resp = sec_client.get(url, cfg=cfg, accept="text/plain", timeout=60, max_retries=2, pass_403=True)
-    if resp is None:
-        return "error", set()
-    outcome = index_outcome(day, resp.status_code, resp.text if resp.status_code != 200 else "")
+    from sec_filings import read_daily_index
+    outcome, text, _src = read_daily_index(
+        lambda url: sec_client.get(url, cfg=cfg, accept="text/plain", timeout=60, max_retries=2, pass_403=True),
+        day, extra_closed=tuple(getattr(cfg, "SEC_EXTRA_CLOSED_DAYS", ()) or ()))
     if outcome == "ok":
-        return "ok", parse_daily_index(resp.text)
-    return ("missing" if outcome == "absent" else "error"), set()
+        return "ok", parse_daily_index(text)
+    return ("missing" if outcome in ("absent", "pending") else "error"), set()
 
 
 def fetch_facts_and_subs(cik: int, cfg):
@@ -948,7 +944,8 @@ def coverage(profiles: list, annual: list, universe_n: int) -> dict:
 # 実行
 # ==============================================================
 
-def run(mode: str, cfg, client, budget_minutes: float, limit: int = 0, dry_run: bool = False) -> dict:
+def run(mode: str, cfg, client, budget_minutes: float, limit: int = 0, dry_run: bool = False,
+        reread_from: str | None = None) -> dict:
     t0 = time.monotonic()
     today = datetime.now(timezone.utc).date()
     configure_sec_rate()
@@ -963,6 +960,9 @@ def run(mode: str, cfg, client, budget_minutes: float, limit: int = 0, dry_run: 
     changed: set = set()
     index_errors: list = []
     pointer = state.get("last_index_date")
+    if reread_from:
+        # 取りこぼした日を読み直す（この日の翌日から）。済みの印を戻すだけで、読み直した日の会社は通常どおり取り直す
+        pointer = min(pointer, reread_from) if pointer else reread_from
     if mode == "update":
         results = {}
         for day in index_days_to_fetch(pointer, today):
@@ -1120,7 +1120,10 @@ def main(argv=None) -> int:
     ap.add_argument("--budget-minutes", type=float, default=0, help="0 なら mode の既定（backfill 100 / update 25）")
     ap.add_argument("--limit", type=int, default=0, help="取得社数の上限（試験用）")
     ap.add_argument("--dry-run", action="store_true", help="BQに書かない・状態も更新しない")
+    ap.add_argument("--reread-from", help="update で日次の一覧をこの日（YYYY-MM-DD）の翌日から読み直す（取りこぼしの取り直し）")
     args = ap.parse_args(argv)
+    if args.reread_from:
+        date.fromisoformat(args.reread_from)   # 書式の誤りはここで止める
     cfg = _load_cfg()
     budget = args.budget_minutes or (100 if args.mode == "backfill" else 25)
     client = None
@@ -1131,7 +1134,7 @@ def main(argv=None) -> int:
             raise
     name = f"us_company_facts_{args.mode}"
     try:
-        info = run(args.mode, cfg, client, budget, args.limit, args.dry_run)
+        info = run(args.mode, cfg, client, budget, args.limit, args.dry_run, args.reread_from)
         status, note = judge(info)
     except Exception as e:
         info, status, note = {}, "error", f"{type(e).__name__}: {str(e)[:150]}"

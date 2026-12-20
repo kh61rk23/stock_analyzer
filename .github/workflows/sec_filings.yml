@@ -11,6 +11,10 @@ on:
       budget_min:
         description: "使う時間（分）"
         default: "200"
+      dates:
+        description: "取り直す日（YYYY-MM-DD を空白区切り）。空なら通常どおり直近5日と遡り"
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -60,7 +64,10 @@ jobs:
           BQ_PROJECT_ID: ${{ secrets.BQ_PROJECT_ID }}
           BQ_CREDENTIALS: ${{ secrets.BQ_CREDENTIALS }}
           SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
-        run: python actions_log.py --workflow sec_filings --step sec_filings -- python -u sec_filings.py --budget-min ${{ inputs.budget_min || '200' }}
+          BUDGET_MIN: ${{ inputs.budget_min || '200' }}
+          # 入力はシェルに展開させず環境変数で渡す（日付の書式は sec_filings.py が確かめる）
+          DATES: ${{ inputs.dates || '' }}
+        run: python actions_log.py --workflow sec_filings --step sec_filings -- python -u sec_filings.py --budget-min "$BUDGET_MIN" ${DATES:+--dates $DATES}
       # 取り込んだ内容（ステップの成否・要点・表の行数の増減・保存量）を Gmail で知らせる（workflow_notify.py）
       - name: Notify
         if: always()

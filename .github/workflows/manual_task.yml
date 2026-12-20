@@ -18,6 +18,7 @@ on:
           - price_universe_backfill
           - price_repair_splits
           - us_company_facts_update
+          - us_company_facts_reread
           - us_company_facts_backfill
           - us_company_facts_segments
           - arxiv_backfill
@@ -39,6 +40,10 @@ on:
           - bq_compact_sec_forms
           - bq_compact_gov_facts
           - bq_compact_cot_legacy
+      since:
+        description: "us_company_facts_reread の起点（YYYY-MM-DD。この日の翌日から SEC の日次の一覧を読み直す）"
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -90,6 +95,8 @@ jobs:
           FUDOSAN_API_KEY: ${{ secrets.FUDOSAN_API_KEY }}
           POLICY_FRED_API_KEY: ${{ secrets.POLICY_FRED_API_KEY }}
           STOCK_ANALYZER_BASE: ${{ github.workspace }}/stock_data
+          # 自由入力はシェルに展開させず環境変数で渡す（書式は us_company_facts.py が確かめる）
+          SINCE: ${{ inputs.since }}
         # Python の出力は stock_data/logs/actions_manual_task_<日付>.log へ（actions_log.py）。ログには要約だけを出す。
         run: |
           cat > "$RUNNER_TEMP/task.sh" <<'TASK'
@@ -105,6 +112,8 @@ jobs:
             # 分割・併合の前後で未調整と調整済みの終値が混ざった銘柄を、調整済みの長い履歴で取り直す（今年の分）
             price_repair_splits) python -u price_universe.py --repair-splits --since "$(date +%Y)-01-01" ;;
             us_company_facts_update) python -u us_company_facts.py --mode update ;;
+            # 取りこぼした日の 10-K/10-Q 提出会社を取り直す（入力 since の翌日から読み直す）
+            us_company_facts_reread) python -u us_company_facts.py --mode update --reread-from "$SINCE" ;;
             us_company_facts_backfill) python -u us_company_facts.py --mode backfill --budget-minutes 100 ;;
             us_company_facts_segments) python -u us_segments.py ;;
             arxiv_backfill) python -u arxiv_store.py --backfill ;;
