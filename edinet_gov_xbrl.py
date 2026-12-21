@@ -111,6 +111,9 @@ def facts_from_zip(blob: bytes) -> tuple[list[dict], str]:
 
 _NUM = re.compile(r"([△▲\-]?)(\d[\d,]*(?:\.\d+)?)")
 FV_RATIO_MIN, FV_RATIO_MAX = 0.3, 20.0
+# 「公正価値（注）２ 4,149」の (注)2 を金額と読まないよう外す印。(注)・(注2)・(注)2 に当たり、(注)1,234 の金額は残す
+_NOTE_MARK = re.compile(r"\(注\s*\d{0,2}\)(?:\d{1,2}(?![\d,.]))?")
+_DATE_BALANCE = re.compile(r"(\d{4})年\s*(\d{1,2})月\s*(\d{1,2})日\s*残高\s*([△▲\-]?\d[\d,]*(?:\.\d+)?)")
 
 
 def _numbers(text: str) -> list[tuple[int, int, float]]:
@@ -131,12 +134,17 @@ def fair_value_from_text(text: str, book_values_million: list) -> list | None:
       1) 帳簿価額の数値（カンマ区切り）が「公正価値」という語の近く（手前150字以内・間に「残高」なし）にあり、その直後（数字と数字の間に
          6字以内の注記しか挟まない）に次の数値が並ぶなら、それをその期末の公正価値とする（横並びの表）。
          増減表にも同じ帳簿価額が出るため、いちばん後ろの出現を採る（公正価値の表は増減表の後にある）。
+         ただし直後の数値が別の期末の帳簿価額と同じなら採らない。「帳簿価額 21,742 22,839 公正価値 38,819 40,760」の
+         ように期末が列・項目が行の表では、前期の帳簿価額の直後は当期の帳簿価額で、公正価値ではないため。
       2) 1) で1つも取れなければ、「公正価値」または「投資不動産」という見出しの直後に並ぶ数値
          （前期・当期の2値、帳簿価額が1つなら当期の1値）を期末の順に当てる。帳簿価額の表そのもの
          （値が帳簿価額と同じ）は除く。
-    帳簿価額の 0.3〜20 倍の外は捨てる。
+      3) それでも取れなければ、「2025年3月31日残高 96,051」のように日付の行で残高を並べる表を読む。
+         帳簿価額の直前の日付と同じ日付の行を、その後ろの「公正価値」の見出しより後ろで探して当てる。
+    帳簿価額の 0.3〜20 倍の外は捨てる。「(注)2」のような注記の印は、長さを変えずに空白へ置き換えてから読む。
     """
     t = unicodedata.normalize("NFKC", text or "")
+    t = _NOTE_MARK.sub(lambda m: " " * len(m.group(0)), t)
     first = t.find("公正価値")
     bvs = list(book_values_million or [])
     if first < 0 or not bvs:
@@ -165,9 +173,10 @@ def fair_value_from_text(text: str, book_values_million: list) -> list | None:
             continue
         for mult in mults:
             hits = [i for i, (a, _b, v) in enumerate(nums) if a > first and round(v) == round(bv * mult) and header_near(a)]
+            others = {round(b * mult) for j, b in enumerate(bvs) if j != k and b is not None}
             for i in reversed(hits):
                 fv = adjacent(i)
-                if fv is not None and ok(bv, fv / mult):
+                if fv is not None and round(fv) not in others and ok(bv, fv / mult):
                     out[k] = fv / mult
                     break
             if out[k] is not None:
@@ -196,6 +205,23 @@ def fair_value_from_text(text: str, book_values_million: list) -> list | None:
             fvs = [v / mult for v in pick]
             if all(ok(b, v) for b, v in zip(bvs, fvs)) and not all(round(v * mult) == round(b * mult) for b, v in zip(bvs, fvs)):
                 return fvs
+    # 3) 日付の行で残高を並べる表
+    rows = [(m.start(), m.group(1, 2, 3), float(m.group(4).lstrip("△▲-").replace(",", ""))) for m in _DATE_BALANCE.finditer(t)]
+    for mult in mults:
+        got: list = [None] * len(bvs)
+        for k, bv in enumerate(bvs):
+            if bv is None:
+                continue
+            for pos, day, v in rows:
+                if round(v) != round(bv * mult):
+                    continue
+                head = t.find("公正価値", pos)
+                fv = next((w for p2, d2, w in rows if head >= 0 and p2 > head and d2 == day), None)
+                if fv is not None and ok(bv, fv / mult):
+                    got[k] = fv / mult
+                    break
+        if any(v is not None for v in got):
+            return got
     return None
 
 
