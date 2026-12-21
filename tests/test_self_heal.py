@@ -550,3 +550,14 @@ def test_watch_wait_for_refers_to_watched_files():
     files = {e["file"] for e in sh.WATCH}
     for e in sh.WATCH:
         assert set(e["wait_for"]) <= files
+
+
+def test_watchdog_fetch_not_if_daily_already_ran_today():
+    # 分析が先に動いた日は、分析が取得まで済ませている。起こしても日次枠が残っておらず0件で終わる
+    now = jst(*FRI, 12, 30)
+    for state in ("success", "active"):
+        h = {"daily_run.yml": [run(jst(*FRI, 0, 22), state)]}
+        assert "fetch_jp_filings.yml" not in due_files(now, h)
+    # 前日の分析・見送られた分析は数えない
+    h = {"daily_run.yml": [run(jst(*FRI, 0, 22) - timedelta(days=1), "success"), run(jst(*FRI, 9, 17), "skipped")]}
+    assert "fetch_jp_filings.yml" in due_files(now, h)

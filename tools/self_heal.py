@@ -49,12 +49,15 @@ MAX_ATTEMPTS = 2
 #   main_job  … 本処理のジョブ名（gate が見送った回は workflow としては success になるので、ジョブの結論で見る）
 #   paid_step … 有料・上限つき API を呼ぶ段の名前。この段が始まった後の失敗は再実行しない（None は該当なし）
 #   wait_for  … これらの workflow が実行中のあいだは起こさない（終われば連鎖して起動するため）
+#   skip_if_done … これらの workflow の本処理ジョブが今日 実行中・成功なら起こさない。取得は gate の --skip-if-done と同じく、
+#                  分析が先に動いた日は分析が取得まで済ませていて、起こしても API の日次枠が残っておらず0件で終わるため
 #   inputs_by_weekday … 起こすときに渡す入力（曜日別）。daily_run は月曜に weekly へ上げる
 WATCH = (
     {"name": "全上場株価の日次取得", "file": "price_universe.yml", "weekdays": (2, 3, 4, 5, 6),
      "time": "06:47", "grace_min": 90, "main_job": "run", "paid_step": None, "wait_for": ()},
     {"name": "日本企業の開示データ取得", "file": "fetch_jp_filings.yml", "weekdays": (1, 2, 3, 4, 5, 6),
-     "time": "08:17", "grace_min": 60, "main_job": "📥 取得", "paid_step": "Fetch", "wait_for": ()},
+     "time": "08:17", "grace_min": 60, "main_job": "📥 取得", "paid_step": "Fetch", "wait_for": (),
+     "skip_if_done": ("daily_run.yml",)},
     {"name": "📊 Stock Analyzer 自律実行", "file": "daily_run.yml", "weekdays": (1, 2, 3, 4, 5, 6),
      "time": "10:00", "grace_min": 120, "main_job": "📈 アナライザー実行", "paid_step": "🚀 Run analyzer",
      "wait_for": ("fetch_jp_filings.yml",), "inputs_by_weekday": {1: {"mode": "weekly"}}},
@@ -290,6 +293,7 @@ def watchdog_due(now, history: dict, table=WATCH) -> list[dict]:
       ・今日の回の本処理ジョブが一度も動いていない（実行中・成功・失敗・取り消しが無い。gate の見送りだけは動いていないとみなす）
       ・今日すでに workflow_dispatch の回がない（1日1回まで）
       ・wait_for の workflow が実行中でない
+      ・skip_if_done の workflow の今日の回の本処理ジョブが実行中・成功でない
     """
     now_jst = _parse_time(now).astimezone(JST)
     today = now_jst.strftime("%Y-%m-%d")
@@ -307,6 +311,9 @@ def watchdog_due(now, history: dict, table=WATCH) -> list[dict]:
         if any(r.get("event") == "workflow_dispatch" for r in runs_today):
             continue
         if any(r.get("active") for w in entry.get("wait_for", ()) for r in history.get(w, [])):
+            continue
+        if any(jst_day(r["created_at"]) == today and r.get("main_state") in ("active", "success")
+               for w in entry.get("skip_if_done", ()) for r in history.get(w, [])):
             continue
         due.append(entry)
     return due
@@ -364,6 +371,7 @@ def _history_for_watchdog(now) -> dict:
         if now_jst.isoweekday() in e["weekdays"]:
             files.add(e["file"])
             files.update(e.get("wait_for", ()))
+            files.update(e.get("skip_if_done", ()))
     history = {}
     for f in sorted(files):
         entry = next((e for e in WATCH if e["file"] == f), None)
