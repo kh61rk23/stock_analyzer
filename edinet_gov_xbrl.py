@@ -113,6 +113,8 @@ _NUM = re.compile(r"([△▲\-]?)(\d[\d,]*(?:\.\d+)?)")
 FV_RATIO_MIN, FV_RATIO_MAX = 0.3, 20.0
 # 「公正価値（注）２ 4,149」の (注)2 を金額と読まないよう外す印。(注)・(注2)・(注)2 に当たり、(注)1,234 の金額は残す
 _NOTE_MARK = re.compile(r"\(注\s*\d{0,2}\)(?:\d{1,2}(?![\d,.]))?")
+# 公正価値モデルの増減表：「公正価値の変動による利得又は損失 …」の行のあとの「期末残高」
+_FV_MODEL_BALANCE = re.compile(r"公正価値の(?:変動|評価)[^。]{0,200}?期末残高")
 _DATE_BALANCE = re.compile(r"(\d{4})年\s*(\d{1,2})月\s*(\d{1,2})日\s*残高\s*([△▲\-]?\d[\d,]*(?:\.\d+)?)")
 
 
@@ -130,7 +132,7 @@ def fair_value_from_text(text: str, book_values_million: list) -> list | None:
 
     戻り値は book_values_million と同じ長さのリスト（取れなかった期末は None）。1つも取れなければ None。
     表の金額が千円・円単位の会社もあるので、帳簿価額×1・1,000・1,000,000 の順に文中の数値と突き合わせ、当たった単位で読む。
-    読み方は2通り:
+    読み方は次の順:
       1) 帳簿価額の数値（カンマ区切り）が「公正価値」という語の近く（手前150字以内・間に「残高」なし）にあり、その直後（数字と数字の間に
          6字以内の注記しか挟まない）に次の数値が並ぶなら、それをその期末の公正価値とする（横並びの表）。
          増減表にも同じ帳簿価額が出るため、いちばん後ろの出現を採る（公正価値の表は増減表の後にある）。
@@ -141,6 +143,8 @@ def fair_value_from_text(text: str, book_values_million: list) -> list | None:
          （値が帳簿価額と同じ）は除く。
       3) それでも取れなければ、「2025年3月31日残高 96,051」のように日付の行で残高を並べる表を読む。
          帳簿価額の直前の日付と同じ日付の行を、その後ろの「公正価値」の見出しより後ろで探して当てる。
+      4) それでも取れず、増減表に「公正価値の変動」の行があり期末残高が帳簿価額と一致するなら、公正価値モデルの会社なので
+         帳簿価額をそのまま公正価値とする。
     帳簿価額の 0.3〜20 倍の外は捨てる。「(注)2」のような注記の印は、長さを変えずに空白へ置き換えてから読む。
     """
     t = unicodedata.normalize("NFKC", text or "")
@@ -222,6 +226,12 @@ def fair_value_from_text(text: str, book_values_million: list) -> list | None:
                     break
         if any(v is not None for v in got):
             return got
+    # 4) 公正価値モデル（増減表に「公正価値の変動」の行がある）。帳簿価額そのものが公正価値
+    if all(b is not None and b > 0 for b in bvs):
+        for m in _FV_MODEL_BALANCE.finditer(t):
+            tail = [v for a, _b, v in nums if a >= m.end()][:len(bvs)]
+            if any([round(v) for v in tail] == [round(b * mult) for b in bvs] for mult in mults):
+                return [float(b) for b in bvs]
     return None
 
 

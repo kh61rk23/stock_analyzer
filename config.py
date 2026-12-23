@@ -1472,6 +1472,8 @@ POLICY_FRED_API_KEY: str = os.getenv("POLICY_FRED_API_KEY", "")  # GitHub Secret
 # 変化として検知する閾値（単位: %pt）
 # 0.05 = 0.05%ポイント以上の変動を変化として記録
 POLICY_CHANGE_THRESHOLD: float = 0.05
+# 為替（USD/JPY）の閾値（単位: 円）。前回記録した値からこれ以上動いたら記録・通知する
+POLICY_FX_CHANGE_THRESHOLD: float = 1.0
 
 # ── 追跡対象（変更不要）───────────────────────────────────
 # yfinance 取得対象:
@@ -2112,6 +2114,7 @@ TDNET_MONITOR_CATEGORIES: list = [
     "BUYBACK",     # 自己株式取得
     "CANCEL",      # 自己株式消却
     "DIV_UP",      # 増配・特別配当
+    "DIV_REVISION", # 配当予想の修正（増減は題名で分からない）・減配・無配
     "SPLIT",       # 株式分割
     "MBO",         # MBO/TOB
     "MGMT_CHANGE", # 役員異動
@@ -5684,7 +5687,7 @@ ALERT_SECTION_TIER: dict = {
     "market_breadth_weak": 3, "options_sentiment": 3, "policy_change": 3, "recession_watch": 3,
     "sentiment_deteriorating": 3, "wave3_sector_reversal": 3,
     # 4: 参考
-    "news_top": 4, "tech_map": 4, "weekly_report": 4, "high_dividend": 4, "tdnet_div_up": 4, "dividend_calendar": 4,
+    "news_top": 4, "tech_map": 4, "weekly_report": 4, "high_dividend": 4, "tdnet_div_up": 4, "tdnet_div_revision": 4, "dividend_calendar": 4,
     "anomaly_season": 4, "midterm_overtrack": 4, "sentiment_improving": 4, "pick_outcomes_monthly": 4,
     "universe_factor_ic": 4, "cot_commodity_ic": 4,
     # 5: 運用の状態

@@ -44,9 +44,11 @@ _COUNT = re.compile(r"[0-9０-９][0-9０-９,，.]*\s*(件|社|銘柄|業種|�
 # 見出しの言い回しが日によって違っても同じ節として数えるための名前（先に当たったもの）
 SECTION_KEYS = [
     ("出口戦略", "exit_strategy"), ("自己株式取得", "buyback"), ("増配", "dividend_up"),
+    ("配当予想の修正", "dividend_revision"),
     ("決算サプライズ高確率", "earnings_surprise_up"), ("ネガティブサプライズ", "earnings_surprise_down"),
     ("異常検知", "anomaly"), ("ブレイクアウト", "breakout"), ("財務リスク", "financial_risk"),
     ("ゴールデンクロス", "golden_cross"), ("デッドクロス", "dead_cross"), ("政策金利変化", "policy_rate_change"),
+    ("金利・為替の変化", "policy_rate_change"),
     ("中央銀行イベント", "central_bank_event"), ("審議キュー", "deliberation_queue"), ("高配当", "high_dividend"),
     ("EDINET DB", "edinetdb"), ("不動産DB", "fudosandb"), ("政策DB", "seisakudb"), ("金利", "rates"),
     ("注目ニュース", "news"), ("テーマETF", "theme_etf"), ("注目業種", "top_sectors"), ("米国株サマリー", "us_summary"),

@@ -64,12 +64,12 @@ import time
 # 監視対象指標（ticker → メタ情報）
 WATCH_TICKERS = {
     "^IRX": {
-        "label":    "米FFレート(3M T-bill proxy)",
+        "label":    "米3か月T-bill利回り（FFレートの目安）",
         "bank":     "FRB",
         "currency": "USD",
-        # 上昇 → 引き締め / 下落 → 緩和
-        "up_dir":   "引き締め方向（利上げ）",
-        "dn_dir":   "緩和方向（利下げ）",
+        # 市場金利なので、動いても政策金利が変わったとは限らない
+        "up_dir":   "短期金利の上昇（利上げの織り込み方向）",
+        "dn_dir":   "短期金利の低下（利下げの織り込み方向）",
         # 引き締め時に追い風・逆風となる業種コード（config.JAPAN_SECTORS のキー）
         "up_tailwind": ["1028"],         # 銀行
         "up_headwind": ["1032", "1017"], # 不動産・輸送用機器
@@ -284,6 +284,7 @@ def detect_changes(
     cache:     dict,
     threshold: float,
     sector_names: dict,
+    fx_threshold: float = 1.0,
 ) -> list:
     """
     最新値とキャッシュ値を比較してイベントリストを生成する。
@@ -291,7 +292,8 @@ def detect_changes(
     Args:
         prices_df    : fetch_rate_data() の返り値
         cache        : {ticker: {"date": ..., "value": ...}}
-        threshold    : 変化閾値（%pt）
+        threshold    : 変化閾値（%pt・金利）
+        fx_threshold : 変化閾値（円・為替）。金利と単位が違うので分ける
         sector_names : {sector_code: name_ja}
 
     Returns:
@@ -322,7 +324,8 @@ def detect_changes(
         prev_date = cache[ticker]["date"]
         change_pt = round(curr_val - prev_val, 4)
 
-        if abs(change_pt) < threshold:
+        limit = fx_threshold if ticker.endswith("=X") else threshold
+        if abs(change_pt) < limit:
             continue  # 閾値未満の変化は無視
 
         direction = "up" if change_pt > 0 else "dn"
@@ -390,6 +393,7 @@ def run_policy_tracker(cfg) -> dict:
     data_dir   = Path(getattr(cfg, "DATA_DIR",               "data"))
     macro_dir  = Path(getattr(cfg, "MACRO_DIR",              ""))
     threshold  = getattr(cfg, "POLICY_CHANGE_THRESHOLD",      0.05)
+    fx_threshold = getattr(cfg, "POLICY_FX_CHANGE_THRESHOLD", 1.0)
     fred_key   = getattr(cfg, "POLICY_FRED_API_KEY",         "")
     history_d  = 30
 
@@ -428,7 +432,7 @@ def run_policy_tracker(cfg) -> dict:
 
     # --- 変化検知 ---
     print(f"    🔍 変化検知中（閾値: {threshold}%pt）...")
-    new_events = detect_changes(prices_df, cache, threshold, sector_names)
+    new_events = detect_changes(prices_df, cache, threshold, sector_names, fx_threshold)
 
     if new_events:
         print(f"    ⚡ 新規イベント: {len(new_events)} 件")
@@ -878,7 +882,7 @@ def _save_policy_report(result: dict, cfg) -> None:
         threshold = getattr(cfg, "POLICY_CHANGE_THRESHOLD", 0.05)
 
         lines = [
-            f"# 政策金利変化 レポート（{month}）", "",
+            f"# 金利・為替の変化 レポート（{month}）", "",
             f"**検知閾値**: {threshold}%pt / "
             f"**取得時刻**: {result.get('timestamp', '')}", "",
             "## 現在レート", "",

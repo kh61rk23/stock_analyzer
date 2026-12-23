@@ -201,6 +201,10 @@ def _save_cache(cfg, data: dict) -> None:
 # BLOCK 2: 依存モジュールからのデータ取得
 # ==============================================================
 
+# これより前の DIV_UP の記録には「配当予想の修正」（減配・無配を含む）が混ざっていて、題名が残っていないので数えない
+DIV_UP_RELIABLE_FROM = "2026-12-24"
+
+
 def _get_live_catalysts(ticker: str, cfg) -> tuple[float, list]:
     """いま動いている材料からカタリスト点（0〜10）を数える。
 
@@ -218,9 +222,12 @@ def _get_live_catalysts(ticker: str, cfg) -> tuple[float, list]:
         for key in notified:
             parts = str(key).split("_")
             if len(parts) >= 3 and parts[0] == ticker and parts[1] >= cutoff:
-                if parts[2] in ("BUYBACK", "DIV_UP"):
+                category = "_".join(parts[2:])   # カテゴリ名にも "_" が入る（DIV_UP）
+                if category == "DIV_UP" and parts[1] < DIV_UP_RELIABLE_FROM:
+                    continue
+                if category in ("BUYBACK", "DIV_UP"):
                     score += 3.0
-                    flags.append({"BUYBACK": "自社株買い", "DIV_UP": "増配"}[parts[2]] + f"({parts[1]})")
+                    flags.append({"BUYBACK": "自社株買い", "DIV_UP": "増配"}[category] + f"({parts[1]})")
     except (OSError, ValueError, AttributeError):
         pass
     try:

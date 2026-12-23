@@ -436,7 +436,7 @@ def format_inference_report(result: dict) -> str:
     if top_sec:
         lines.append("### 🏭 今週の注目業種")
         lines.append("")
-        lines.append(" → ".join(f"`[{c}]`" for c in top_sec[:5]))
+        lines.append(" → ".join(_sector_name(c) for c in top_sec[:5]))
         lines.append("")
 
     lines += [

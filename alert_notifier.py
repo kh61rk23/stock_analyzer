@@ -253,9 +253,11 @@ def extract_alerts(cfg, results: dict) -> list:
             lines = [policy_change_line(ev) for ev in new_events]
             alerts.append({
                 "trigger":  "policy_change",
-                "title":    f"⚡ 政策金利変化 {len(new_events)}件検出",
+                "title":    f"⚡ 金利・為替の変化 {len(new_events)}件検出",
                 "body":     "\n".join(lines),
-                "severity": "high" if any(abs(ev.get("change_pt",0)) >= 0.25
+                # 0.25%pt は金利の基準。為替は単位が円なので重要度の判定に使わない
+                "severity": "high" if any(abs(ev.get("change_pt") or 0) >= 0.25
+                                          and not str(ev.get("ticker", "")).endswith("=X")
                                           for ev in new_events) else "medium",
             })
 
@@ -704,7 +706,8 @@ def extract_alerts(cfg, results: dict) -> list:
                     if _c.get("sector_name"):
                         _extra.append(str(_c["sector_name"]))
                     elif _c.get("sector_code"):
-                        _extra.append(str(_c["sector_code"]))
+                        from name_resolver import sector_name as _sector_name
+                        _extra.append(_sector_name(_c["sector_code"], default=str(_c["sector_code"])))
                     if _c.get("strategy_label"):
                         _extra.append(str(_c["strategy_label"]))
                     _ex_s = f" | {' / '.join(_extra)}" if _extra else ""
@@ -1239,6 +1242,20 @@ def extract_alerts(cfg, results: dict) -> list:
             alerts.append({
                 "trigger":  "tdnet_div_up",
                 "title":    f"💰 増配・特別配当 {len(div_up)}社（本日）",
+                "body":     "\n".join(lines),
+                "severity": "medium",
+            })
+
+        # 題名だけでは増減が分からない配当の開示（減配・無配を含む）
+        div_rev = [ev for ev in tdnet_result.get("events", []) if ev.get("category") == "DIV_REVISION"]
+        if div_rev and getattr(cfg, "ALERT_ON_DIV_UP", True):
+            lines = [
+                f"  📝 {ev['name']}（{ev['ticker']}）: {ev['title'][:40]}"
+                for ev in div_rev[:6]
+            ]
+            alerts.append({
+                "trigger":  "tdnet_div_revision",
+                "title":    f"📝 配当予想の修正 {len(div_rev)}社（本日・増減は開示本文で確認）",
                 "body":     "\n".join(lines),
                 "severity": "medium",
             })

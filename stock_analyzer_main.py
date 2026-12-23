@@ -2730,9 +2730,10 @@ def run_all_tasks(mode: str = "all") -> dict:
                 if n_new:
                                         # 市場イベントの検知は正常動作なので warn にしない（台帳の「要確認」に本当の不具合が埋もれる）
                     for ev in pt_result["new_events"]:
+                        _pe_unit = "円" if str(ev.get("ticker", "")).endswith("=X") else "%pt"
                         logger.add("policy_event", "success",
                                    f"検知 [{ev['bank']}] {ev['label']} "
-                                   f"{ev['change_pt']:+.3f}%pt {ev['direction']}")
+                                   f"{ev['change_pt']:+.3f}{_pe_unit} {ev['direction']}")
             else:
                 print("  ⚠️  policy_tracker.py が見つかりません")
                 logger.add("policy_tracker", "warn", "policy_tracker.py not found")
@@ -6362,7 +6363,7 @@ def run_streamlit_ui():
 
                 # ── 新規イベントバナー ────────────────────────
                 if new_events:
-                    st.error(f"⚡ **政策金利変化を{len(new_events)}件検出しました**")
+                    st.error(f"⚡ **金利・為替の変化を{len(new_events)}件検出しました**")
                     for ev in new_events:
                         chg = ev.get("change_pt", 0)
                         icon = "🔴" if abs(chg) >= 0.25 else ("🟡" if abs(chg) >= 0.10 else "⚪")

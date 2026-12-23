@@ -15,7 +15,8 @@
 # 【検知カテゴリ】
 #   BUYBACK    : 自己株式取得（"自己株式取得" / "自己株式の取得"）
 #   CANCEL     : 自己株式消却（株主価値向上）
-#   DIV_UP     : 増配・特別配当
+#   DIV_UP     : 増配・特別配当・復配（題名で増えると分かるもの）
+#   DIV_REVISION : 配当予想の修正など、題名だけでは増減が分からないもの・減配・無配
 #   SPLIT      : 株式分割（需給改善シグナル）
 #   MBO        : MBO・TOB（プレミアム期待）
 #   MGMT_CHANGE: 役員人事（CEO交代等）
@@ -71,8 +72,12 @@ DETECT_PATTERNS = {
         "自己株式消却", "自己株式の消却", "自己株の消却",
     ],
     "DIV_UP": [
-        "増配", "特別配当", "記念配当", "配当予想の修正",
-        "配当の修正", "期末配当", "中間配当の修正",
+        "増配", "特別配当", "記念配当", "復配",
+    ],
+    # 題名だけでは増減が分からない配当の開示（減配・無配も含む）。株主還元の材料には数えない
+    "DIV_REVISION": [
+        "配当予想の修正", "配当の修正", "配当予想修正", "期末配当", "中間配当の修正",
+        "減配", "無配",
     ],
     "SPLIT": [
         "株式分割", "株式の分割",
@@ -95,11 +100,15 @@ DETECT_PATTERNS = {
     ],
 }
 
+# 題名にこの語があれば「特別配当」等を含んでいても増配とみなさない
+DIV_UP_NEGATIVE_WORDS = ("減配", "無配", "見送り", "中止", "取りやめ", "取り止め")
+
 # カテゴリの重要度（アラート優先度付けに使用）
 CATEGORY_SEVERITY = {
     "BUYBACK":     "high",
     "CANCEL":      "high",
     "DIV_UP":      "high",
+    "DIV_REVISION": "medium",
     "MBO":         "high",
     "SPLIT":       "medium",
     "MGMT_CHANGE": "medium",
@@ -294,8 +303,11 @@ def _classify_event(title: str, cfg=None) -> Optional[str]:
     """
     allowed = getattr(cfg, "TDNET_MONITOR_CATEGORIES", None) if cfg else None
     allowed = set(allowed) if allowed else None
+    not_div_up = any(w in title for w in DIV_UP_NEGATIVE_WORDS)
     for category, keywords in DETECT_PATTERNS.items():
         if allowed is not None and category not in allowed:
+            continue
+        if category == "DIV_UP" and not_div_up:
             continue
         for kw in keywords:
             if kw in title:
@@ -433,6 +445,7 @@ def _format_tdnet_summary(events: list[dict], activist_hits: list[dict]) -> str:
         "BUYBACK":     "💴",
         "CANCEL":      "🔥",
         "DIV_UP":      "💰",
+        "DIV_REVISION": "📝",
         "SPLIT":       "✂️",
         "MBO":         "🎯",
         "MGMT_CHANGE": "👤",
@@ -453,6 +466,7 @@ def _format_tdnet_summary(events: list[dict], activist_hits: list[dict]) -> str:
             "BUYBACK": "自己株式取得",
             "CANCEL":  "自己株式消却",
             "DIV_UP":  "増配・特別配当",
+            "DIV_REVISION": "配当予想の修正（増減は本文で確認）",
             "SPLIT":   "株式分割",
             "MBO":     "MBO/TOB",
             "MGMT_CHANGE": "役員異動",

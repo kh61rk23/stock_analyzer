@@ -745,8 +745,8 @@ def _section_deliberation_queue(results: dict, cfg) -> list:
         lines.append("")
         return lines
 
-    lines.append(f"次回審議（隔週 / {dq.get('interval_days', 14)}日間隔）では"
-                 f"**先頭の1銘柄**が自動選定されます。")
+    lines.append(f"次回審議（{dq.get('interval_days', 6)}日間隔）では"
+                 f"**先頭から最大{getattr(cfg, 'DELIBERATION_CLAIM_LIMIT', 5)}銘柄**が自動選定されます。")
     lines.append("")
     lines.append("| # | 銘柄 | コード | スコア | 業種 | 戦略 |")
     lines.append("|---|---|---|---|---|---|")
