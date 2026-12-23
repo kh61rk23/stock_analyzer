@@ -5967,7 +5967,9 @@ QUANT_ENSEMBLES: dict = {'ens_all': {'label': '全戦略の組み合わせ', 'me
  'ens_trend': {'label': '順張りの組み合わせ（FX・コモディティ・指数）', 'members': ('fx_tsmom', 'cmd_tsmom', 'idx_trend', 'multi_tsmom')},
  'ens_premium': {'label': 'オプションの売りの組み合わせ', 'members': ('opt_*',)},
  'ens_margin': {'label': '信用取引の組み合わせ（日本・米国）', 'members': ('jpm_*', 'usm_*')},
- 'ens_fx': {'label': 'FX の組み合わせ（順張り・金利差）', 'members': ('fx_*',)}}
+ 'ens_fx': {'label': 'FX の組み合わせ（順張り・金利差）', 'members': ('fx_*',)},
+ 'ens_macro': {'label': 'FX・コモディティ・指数の組み合わせ（オプションと信用取引を除く）',
+               'members': ('fx_*', 'cmd_*', 'idx_*', 'multi_*', 'rp_*', 'vol_*', 'dual_*')}}
 QUANT_ENSEMBLE_VOL_LOOKBACK: int = 126
 QUANT_ENSEMBLE_MIN_MEMBERS: int = 2
 QUANT_GATE_MIN_OOS_DAYS: int = 750
