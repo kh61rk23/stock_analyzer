@@ -51,3 +51,12 @@ def test_calls_saved_by_ingestor_go_to_extras():
     """本体が呼ばなかった日次枠は extras の枠に足される（run の limit = max(枠, 日次予算−使用回数)）。"""
     api = SimpleNamespace(daily_budget=97, calls=2)
     assert max(20, int(api.daily_budget) - int(api.calls)) == 95
+
+
+def test_ingestor_loop_reserves_doc_index_and_extras():
+    """計画だけでなく、会社を順に取るループの止めどきも追加の窓口の分を残す。"""
+    import inspect
+    import edinetdb_ingestor as ing
+    cfg = SimpleNamespace(EDINETDB_DOC_INDEX_RESERVE=11, EDINETDB_EXTRAS_DAILY_CALLS=20)
+    assert ing._reserved_calls(cfg) == 31
+    assert "reserve_calls = _reserved_calls(cfg) if budget is None else 0" in inspect.getsource(ing.run_edinetdb_ingest)

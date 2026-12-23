@@ -31,3 +31,27 @@ def test_decide():
     assert d(od={"daily_run.yml": 1})[0] is False                        # 分析が済んだ日は取得しない
     assert d(orun={"fetch_jp_filings.yml": 1})[0] is False               # 取得の途中なら連鎖を待つ
     assert d(ev="workflow_run")[0] is True
+
+
+def test_not_before_skips_runs_delayed_past_midnight():
+    d = lambda hm, ev="schedule", own=(): g.decide(ev, 3, list(own), 2, {}, {}, 7, hm, "08:00")
+    assert d("01:48")[0] is False and d("07:59")[0] is False             # 前日の予定が日をまたいで届いた回
+    assert d("02:32", ev="workflow_run")[0] is False                     # その終わりに連鎖した回も同じ
+    assert d("08:00")[0] is True and d("19:12")[0] is True
+    assert d("01:48", ev="workflow_dispatch")[0] is True                 # 手動は必ず
+    assert d("09:00", own=["success"])[0] is False
+    assert g._hhmm("8:05") == "08:05"
+
+
+def test_main_passes_jst_time_to_not_before(monkeypatch, tmp_path):
+    class _Now(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2026, 12, 15, 16, 48, tzinfo=timezone.utc)    # JST 12-16 01:48
+    out = tmp_path / "out"
+    monkeypatch.setattr(g, "datetime", _Now)
+    monkeypatch.setattr(g, "_runs_today", lambda *a: [])
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "schedule")
+    monkeypatch.setenv("GITHUB_OUTPUT", str(out))
+    assert g.main(["--workflow", "w.yml", "--job", "j", "--not-before", "08:00"]) == 0
+    assert out.read_text() == "run=false\n"

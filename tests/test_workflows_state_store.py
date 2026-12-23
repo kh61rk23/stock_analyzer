@@ -101,11 +101,16 @@ def test_daily_run_reads_jp_filings_from_fetch_workflow():
     assert an["env"]["STOCK_ANALYZER_FETCH_EXTERNAL"] == "jp_filings"
     f = _load("fetch_jp_filings.yml")
     assert f["name"] == "日本企業の開示データ取得"                 # daily_run の workflow_run がこの名前で連鎖する
-    # EdinetDB の更新（毎日 08:00 JST）の後・分析の前。UTC 23 時台の日〜金 = JST 08 時台の月〜土
-    for c in [c["cron"] for c in f[True]["schedule"]]:
-        assert int(c.split()[1]) == 23 and c.split()[4] == "0-5"
+    # どの予定も JST では月〜土。UTC 15 時以降は JST で翌日になるので曜日が1つずれる
+    crons = [c["cron"] for c in f[True]["schedule"]]
+    assert "17 23 * * 0-5" in crons
+    for c in crons:
+        assert c.split()[4] == ("0-5" if int(c.split()[1]) >= 15 else "1-6")
     gate = f["jobs"]["gate"]["steps"][-1]["run"]
     assert '--job "📥 取得"' in gate and '--skip-if-done "daily_run.yml:📈 アナライザー実行"' in gate
+    # EdinetDB の更新（毎日 08:00 JST）より前に届いた回は、取得も分析も動かさない
+    assert "--not-before 08:00" in gate
+    assert "--not-before 08:15" in d["jobs"]["gate"]["steps"][-1]["run"]
     assert _main_job(f)["name"] == "📥 取得"
     assert "fetch_runner.py jp_filings" in str(_main_job(f)["steps"])
 

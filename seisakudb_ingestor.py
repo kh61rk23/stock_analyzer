@@ -75,6 +75,14 @@ def adjusted_total_oku(rec: dict, via_min_oku: float = PASSTHROUGH_RANK_VIA_OKU)
     return round(total - via, 1) if via >= via_min_oku else total
 
 
+def _limit_info(resp) -> str:
+    """429 の応答から、上限の種類（毎分・日次・月次）を見分ける手がかりだけを短く取り出す（ログ用）。"""
+    heads = getattr(resp, "headers", None) or {}
+    got = [f"{k}={v}" for k, v in heads.items() if "ratelimit" in k.lower() or k.lower() == "retry-after"]
+    body = " ".join(str(getattr(resp, "text", "") or "").split())[:160]
+    return " / ".join(got + ([body] if body else [])) or "手がかりなし"
+
+
 class SeisakuClient:
     """政策DB REST の薄いラッパー。1日の使用回数を記録し、上限・401 で止まる。
     429（レート上限）は相手が「少し待て」と言っているだけなので、待って同じ呼び出しをやり直す。
@@ -155,6 +163,7 @@ class SeisakuClient:
             return None
         if r.status_code == 429:
             self.stopped = "HTTP 429（レート上限）"
+            print(f"    ⏹️ [seisakudb] 429 が続くので止める（今日 {self.used}回）: {_limit_info(r)}")
             return None
         if r.status_code >= 400:
             print(f"    ⚠️ [seisakudb] {path}: HTTP {r.status_code}")

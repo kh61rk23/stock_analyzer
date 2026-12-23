@@ -11,6 +11,8 @@
 #   ・本処理のジョブの失敗が --max-failures 回あれば見送る（同じ失敗の繰り返しで API の日次枠を使い切らないため）
 #   ・--skip-if-done W:JOB … 別の workflow のそのジョブが今日 実行中・待ち・成功なら見送る
 #   ・--skip-if-running W … 別の workflow に今日 終わっていない回があれば見送る（その終わりに連鎖して起動するため）
+#   ・--not-before HH:MM … 日本時間のこの時刻より前なら見送る。GitHub の定時実行は数時間〜半日遅れることがあり、
+#     前日の予定が 0 時を過ぎて届くと「今日の分は済み」と数えられ、朝のデータの更新より前に API の日次枠も使い切るため
 #   ・--skip-weekday N … 日本時間の曜日（1=月〜7=日）が N なら見送る
 #   ・履歴を読めない時は走らせる（止まるより二重に動く方が害が小さい）
 # 結果は GITHUB_OUTPUT に run=true/false。理由を1行出す。
@@ -46,12 +48,14 @@ def job_state(jobs: list, name: str) -> str | None:
 
 
 def decide(event: str, weekday: int, own: list[str], failures_max: int, others_done: dict, others_running: dict,
-           skip_weekday: int | None) -> tuple[bool, str]:
-    """(走らせるか, 理由)（純関数）。own は自分の今日の回の本処理ジョブの状態の列。"""
+           skip_weekday: int | None, hm: str = "", not_before: str | None = None) -> tuple[bool, str]:
+    """(走らせるか, 理由)（純関数）。own は自分の今日の回の本処理ジョブの状態の列。hm・not_before は "HH:MM"（日本時間）。"""
     if event == "workflow_dispatch":
         return True, "手動実行"
     if skip_weekday and weekday == skip_weekday:
         return False, f"曜日 {weekday} は動かさない"
+    if not_before and hm < not_before:
+        return False, f"{not_before} より前（前日の予定が日をまたいで届いた回）"
     done = sum(1 for s in own if s in ("active", "success"))
     failed = sum(1 for s in own if s == "failure")
     if done:
@@ -65,6 +69,11 @@ def decide(event: str, weekday: int, own: list[str], failures_max: int, others_d
         if n:
             return False, f"{w} が実行中（終わったら連鎖して起動する）"
     return True, f"今日はまだ（失敗 {failed}回）"
+
+
+def _hhmm(s: str) -> str:
+    """"8:05" → "08:05"。文字列のまま大小を比べられる形にそろえる。"""
+    return datetime.strptime(s, "%H:%M").strftime("%H:%M")
 
 
 def _api(path: str) -> dict:
@@ -88,6 +97,7 @@ def main(argv=None) -> int:
     ap.add_argument("--skip-if-done", action="append", default=[], help="workflow.yml:ジョブ名")
     ap.add_argument("--skip-if-running", action="append", default=[])
     ap.add_argument("--skip-weekday", type=int)
+    ap.add_argument("--not-before", type=_hhmm, help="日本時間 HH:MM")
     a = ap.parse_args(argv)
     event, run_id = os.environ.get("GITHUB_EVENT_NAME", ""), os.environ.get("GITHUB_RUN_ID", "")
     now = datetime.now(timezone.utc)
@@ -103,7 +113,7 @@ def main(argv=None) -> int:
         others_running = {w: sum(1 for r in _runs_today(w, since, run_id) if r.get("status") in ACTIVE)
                           for w in a.skip_if_running}
         ok, why = decide(event, now.astimezone(JST).isoweekday(), own, a.max_failures, others_done, others_running,
-                         a.skip_weekday)
+                         a.skip_weekday, now.astimezone(JST).strftime("%H:%M"), a.not_before)
     except Exception as e:
         ok, why = True, f"履歴を読めなかったので走らせる（{type(e).__name__}）"
     print(f"{'▶️' if ok else '⏩'} {a.workflow}（{event}・JST {now.astimezone(JST):%Y-%m-%d %H:%M}）: {why}")

@@ -100,6 +100,8 @@ jobs:
   # 済み＝本処理ジョブが成功・実行中の回がある、または失敗が2回ある（同じ失敗の繰り返しで API の日次枠を使い切らないため）。
   # 読むのは GitHub の実行履歴だけ（tools だけの sparse checkout・素の python3）。BigQuery・有料 API は使わない。
   # 取得 workflow は予備の回（gate で見送り）も完了として連鎖を起こすので、連鎖は1日2回届く。2回目はここで抜ける。
+  # 08:15 JST より前に届いた回も見送る。前日の予定が 0 時を過ぎて届いた回が動くと、今日の分が済んだ扱いになり、
+  # 朝の取得が見送られて、更新前のデータで分析し EdinetDB・政策DB の日次枠も使い切るため。
   # 日曜（JST）は動かさない。mode=single の手動実行も本処理ジョブが成功すると「済み」に数える点に注意。
   gate:
     name: 🚦 今日の実行が要るか
@@ -114,7 +116,7 @@ jobs:
       - id: check
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: python3 tools/run_gate.py --workflow daily_run.yml --job "📈 アナライザー実行" --skip-if-running fetch_jp_filings.yml --skip-weekday 7
+        run: python3 tools/run_gate.py --workflow daily_run.yml --job "📈 アナライザー実行" --skip-if-running fetch_jp_filings.yml --skip-weekday 7 --not-before 08:15
 
   run-analyzer:
     name: 📈 アナライザー実行

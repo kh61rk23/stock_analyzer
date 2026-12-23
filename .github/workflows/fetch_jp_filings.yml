@@ -5,13 +5,18 @@ name: 日本企業の開示データ取得
 #   結果の要約と実行台帳の記録は stock_data/data/fetch_external/jp_filings_<日付>.json（状態として BigQuery へ）。
 #   日次本体はそのファイルがあれば取得を省き、無ければ自分で取る（この workflow が落ちてもデータは欠けない）。
 # あわせて政府 EDINET の書類一覧と中身（edinet_gov_docs.py・10分）と、その日の有報の本文（edinet_gov_text.py・10分）を溜める。夜の遡りは edinet_gov_backfill.yml。
-# 時刻: 月〜土 08:17 JST（cron UTC 23:17 日〜金）。予備は 08:47 JST。EdinetDB の公開データは毎日 08:00 JST に更新されるので、その後に取る。
+# 時刻: 月〜土 08:17 JST（cron UTC 23:17 日〜金）が本命。EdinetDB の公開データは毎日 08:00 JST に更新されるので、その後に取る。
+#   GitHub の定時実行は数時間遅れることが多いので、05:17・06:17・08:47・10:17 JST にも予定を置き、08:00 以降に最初に届いた回が取る。
+#   08:00 より前に届いた回（早い予定が遅れず届いた回・前日の予定が日をまたいだ回）は gate の --not-before が見送る。
 #   終わったら日次の分析（daily_run）が連鎖して起動する（workflow_run）。
 #   gate ジョブ（tools/run_gate.py）が、その日（JST）に取得が済んだ・実行中の回があるか、分析がもう済んでいれば何もしない。
 on:
   schedule:
-    - cron: "17 23 * * 0-5"
+    - cron: "17 23 * * 0-5"    # 本命（tools/self_heal.py の WATCH はこの先頭の予定で見張る）
+    - cron: "17 20 * * 0-5"
+    - cron: "17 21 * * 0-5"
     - cron: "47 23 * * 0-5"
+    - cron: "17 1 * * 1-6"
   workflow_dispatch:
 
 permissions:
@@ -36,7 +41,7 @@ jobs:
       - id: check
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: python3 tools/run_gate.py --workflow fetch_jp_filings.yml --job "📥 取得" --skip-if-done "daily_run.yml:📈 アナライザー実行"
+        run: python3 tools/run_gate.py --workflow fetch_jp_filings.yml --job "📥 取得" --skip-if-done "daily_run.yml:📈 アナライザー実行" --not-before 08:00
 
   run:
     name: 📥 取得

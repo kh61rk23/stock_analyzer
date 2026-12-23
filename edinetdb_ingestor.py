@@ -1009,11 +1009,15 @@ def _quarterly_targets(cfg, companies: list[dict], meta: dict, today: date | Non
     return out
 
 
+def _reserved_calls(cfg) -> int:
+    """本体の後で動く書類一覧（edinet_doc_indexer）と追加の窓口（edinetdb_extras）に残す回数。"""
+    return (max(0, int(getattr(cfg, "EDINETDB_DOC_INDEX_RESERVE", 11)))
+            + max(0, int(getattr(cfg, "EDINETDB_EXTRAS_DAILY_CALLS", 0))))
+
+
 def _w3_company_budget(cfg, daily_budget: int) -> int:
     """usage/company-master/W4 doc-index分と、後で動く追加の窓口（edinetdb_extras）の分を除いた個社3 endpoint枠。"""
-    doc_reserve = max(0, int(getattr(cfg, "EDINETDB_DOC_INDEX_RESERVE", 11)))
-    extras = max(0, int(getattr(cfg, "EDINETDB_EXTRAS_DAILY_CALLS", 0)))
-    return max(0, int(daily_budget) - 2 - doc_reserve - extras)
+    return max(0, int(daily_budget) - 2 - _reserved_calls(cfg))
 
 
 def run_edinetdb_ingest(
@@ -1157,8 +1161,7 @@ def run_edinetdb_ingest(
     # 計画は1社3回で見積もるが、text-blocks は2回に1回しか取らないため
     # 実際は約2.5回/社で、そのままだと毎日枠が余る。
     # 予備の候補を後ろに足しておき、ループ側で「残り枠が1社分(3回)を切るまで」回す。
-    reserve_calls = (max(0, int(getattr(cfg, "EDINETDB_DOC_INDEX_RESERVE", 11)))
-                     if budget is None else 0)
+    reserve_calls = _reserved_calls(cfg) if budget is None else 0
     lazy_targets = False
     if target_limit is None and targets:
         # 全社が2回/社で済んだ場合でも枠を埋められる数まで候補を広げる
